@@ -46,7 +46,7 @@ def validate_register_fields(data):
         return False, "Please fill out all fields"
 
     if agree_terms is not True:
-        return False, "You must agree to the Terms of Service"
+        return False, "Please fill out all fields"
 
     if not is_valid_email(email):
         return False, "Please enter a valid email address"
