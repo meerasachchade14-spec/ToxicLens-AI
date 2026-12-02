@@ -254,7 +254,7 @@ def login(request):
             403,
         )
 
-    if not verify_password(
+    if not user.get("password_hash") or not verify_password(
         password,
         user.get("password_hash", ""),
     ):
@@ -301,6 +301,12 @@ def forgot_password(request):
 
     if not user:
         return response("Account not found", 404)
+
+    if not user.get("verified", False):
+        return response(
+            "Please verify your email before resetting password",
+            403,
+        )
 
     otp = generate_otp()
 

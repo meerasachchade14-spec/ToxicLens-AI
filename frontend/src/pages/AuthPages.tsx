@@ -19,7 +19,9 @@ export const AuthPages: React.FC = () => {
     setView,
     loginUser,
     registerUser,
-    verifyOtpCode,
+    verifyRegisterOtp,
+    forgotPassword,
+    verifyResetOtp,
     resetUserPassword,
     showToast,
   } = useApp();
@@ -27,66 +29,146 @@ export const AuthPages: React.FC = () => {
   // Form states
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
   const [otp, setOtp] = useState("");
   const [agreeTerms, setAgreeTerms] = useState(false);
+  const [otpPurpose, setOtpPurpose] = useState<"register" | "forgot-password">(
+    "register"
+  );
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     if (currentView === "login") {
-      if (!email || !password) {
-        showToast("Please fill in all fields", "error");
+      if (!email.trim() || !password) {
+        showToast("Please fill out all fields", "error");
         return;
       }
-      loginUser(email);
+      setIsSubmitting(true);
+      try {
+        await loginUser(email, password);
+      } finally {
+        setIsSubmitting(false);
+      }
     } else if (currentView === "register") {
-      if (!name || !email || !password) {
-        showToast("Please fill in all fields", "error");
+      if (!name.trim() || !email.trim() || !password || !agreeTerms) {
+        showToast("Please fill out all fields", "error");
         return;
       }
 
-      if (!agreeTerms) {
-        showToast("You must agree to the Terms of Service", "error");
-        return;
-      }
-
-      // Simulate registering then going to OTP verification
-      showToast("Verification email sent! Check your inbox.", "info");
-      setView("otp");
-    } else if (currentView === "forgot-password") {
-      if (!email) {
-        showToast("Please enter your email address", "error");
-        return;
-      }
-
-      showToast("OTP code sent to email.", "info");
-      setView("otp");
-    } else if (currentView === "otp") {
-      if (otp.length !== 6) {
-        showToast("Enter a 6-digit OTP code", "error");
-        return;
-      }
-
-      const success = verifyOtpCode(otp);
-
-      if (success) {
-        // If coming from registration: verify email. If coming from forgot-password: reset.
-        if (name) {
-          setView("email-verify");
-        } else {
-          setView("reset-password");
-        }
-      }
-    } else if (currentView === "email-verify") {
-      registerUser(name, email);
-    } else if (currentView === "reset-password") {
-      if (!password || password.length < 6) {
+      if (password.length < 6) {
         showToast("Password must be at least 6 characters", "error");
         return;
       }
 
-      resetUserPassword(password);
+      setIsSubmitting(true);
+      try {
+        const ok = await registerUser(name, email, password, agreeTerms);
+        if (ok) {
+          setOtpPurpose("register");
+          setOtp("");
+          setView("otp");
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else if (currentView === "forgot-password") {
+      if (!email.trim()) {
+        showToast("Please fill out all fields", "error");
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const ok = await forgotPassword(email);
+        if (ok) {
+          setOtpPurpose("forgot-password");
+          setOtp("");
+          setView("otp");
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else if (currentView === "otp") {
+      if (otp.length !== 6) {
+        showToast("OTP must be 6 digits", "error");
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        if (otpPurpose === "register") {
+          const ok = await verifyRegisterOtp(email, otp);
+          if (ok) {
+            setOtp("");
+            setView("email-verify");
+          }
+        } else {
+          const ok = await verifyResetOtp(email, otp);
+          if (ok) {
+            setOtp("");
+            setPassword("");
+            setConfirmPassword("");
+            setView("reset-password");
+          }
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else if (currentView === "email-verify") {
+      if (email.trim() && password) {
+        setIsSubmitting(true);
+        try {
+          await loginUser(email, password);
+        } finally {
+          setIsSubmitting(false);
+        }
+      } else {
+        setView("login");
+      }
+    } else if (currentView === "reset-password") {
+      if (!password || !confirmPassword) {
+        showToast("Please fill out all fields", "error");
+        return;
+      }
+
+      if (password.length < 6) {
+        showToast("Password must be at least 6 characters", "error");
+        return;
+      }
+
+      if (password !== confirmPassword) {
+        showToast("Passwords do not match", "error");
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const ok = await resetUserPassword(email, password, confirmPassword);
+        if (ok) {
+          setPassword("");
+          setConfirmPassword("");
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      if (otpPurpose === "register") {
+        await registerUser(name, email, password, agreeTerms);
+      } else {
+        await forgotPassword(email);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -274,8 +356,9 @@ export const AuthPages: React.FC = () => {
                   Didn't receive code?{" "}
                   <button
                     type="button"
-                    onClick={() => showToast("Resent OTP code.", "info")}
-                    className="text-primary hover:underline"
+                    disabled={isSubmitting}
+                    onClick={handleResendOtp}
+                    className="text-primary hover:underline disabled:opacity-50"
                   >
                     Resend OTP
                   </button>
@@ -284,21 +367,39 @@ export const AuthPages: React.FC = () => {
             )}
 
             {currentView === "reset-password" && (
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-text-sub">
-                  New Password
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-sm"
-                  />
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-text-sub">
+                    New Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter new password"
+                      className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-sm"
+                    />
+                  </div>
                 </div>
-              </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-text-sub">
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
+                    <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Confirm new password"
+                      className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-sm"
+                    />
+                  </div>
+                </div>
+              </>
             )}
 
             {currentView === "register" && (
@@ -336,7 +437,8 @@ export const AuthPages: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-sm font-semibold text-white hover:opacity-90 shadow-md shadow-primary/20 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
+              disabled={isSubmitting}
+              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-sm font-semibold text-white hover:opacity-90 shadow-md shadow-primary/20 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {currentView === "login" && (
                 <>

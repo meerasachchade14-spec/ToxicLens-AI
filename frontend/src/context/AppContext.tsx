@@ -68,6 +68,7 @@ export interface AdminLog {
 
 interface AppContextType {
   user: UserProfile | null;
+  authToken: string | null;
   currentView: ViewType;
   history: ScanRecord[];
   notifications: SystemNotification[];
@@ -82,11 +83,22 @@ interface AppContextType {
   setView: (view: ViewType) => void;
   showToast: (message: string, type?: "success" | "error" | "info") => void;
   removeToast: (id: string) => void;
-  loginUser: (email: string) => boolean;
+  loginUser: (email: string, password: string) => Promise<boolean>;
   logoutUser: () => void;
-  registerUser: (name: string, email: string) => void;
-  verifyOtpCode: (otp: string) => boolean;
-  resetUserPassword: (password: string) => void;
+  registerUser: (
+    name: string,
+    email: string,
+    password: string,
+    agreeTerms: boolean
+  ) => Promise<boolean>;
+  verifyRegisterOtp: (email: string, otp: string) => Promise<boolean>;
+  forgotPassword: (email: string) => Promise<boolean>;
+  verifyResetOtp: (email: string, otp: string) => Promise<boolean>;
+  resetUserPassword: (
+    email: string,
+    password: string,
+    confirmPassword: string
+  ) => Promise<boolean>;
   runMockTextAnalysis: (text: string, language: "English" | "Hindi" | "Hinglish") => ScanRecord;
   runMockOcrAnalysis: (imageName: string, text: string) => ScanRecord;
   deleteHistoryRecord: (id: string) => void;
@@ -95,6 +107,10 @@ interface AppContextType {
   addAdminLog: (action: string) => void;
   updateUserProfile: (profileData: Partial<UserProfile>) => void;
 }
+
+const API_BASE_URL =
+  (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "") +
+  "/api/auth";
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -238,8 +254,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // No user is logged in when the application starts.
   const [user, setUser] = useState<UserProfile | null>(() => {
     const saved = localStorage.getItem("user");
-    return saved ? JSON.parse(saved) : null;
+    const savedToken = localStorage.getItem("authToken");
+    return saved && savedToken ? JSON.parse(saved) : null;
   });
+
+  const [authToken, setAuthToken] = useState<string | null>(() =>
+    localStorage.getItem("authToken")
+  );
 
   // Always start from the Landing Page.
   const [currentView, setView] = useState<ViewType>("landing");
@@ -289,58 +310,193 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const loginUser = (email: string) => {
+  const authRequest = async (
+    endpoint: string,
+    payload: Record<string, unknown>
+  ): Promise<{ ok: boolean; data: Record<string, unknown> }> => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/${endpoint}/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+      return { ok: res.ok, data };
+    } catch {
+      return {
+        ok: false,
+        data: { message: "Unable to reach authentication server" },
+      };
+    }
+  };
+
+  const loginUser = async (
+    email: string,
+    password: string
+  ): Promise<boolean> => {
+    const { ok, data } = await authRequest("login", { email, password });
+
+    if (!ok || !data.token || !data.user) {
+      showToast(
+        (data.message as string) || "Login failed",
+        "error"
+      );
+      return false;
+    }
+
+    const backendUser = data.user as {
+      name: string;
+      email: string;
+      role?: string;
+    };
+    const token = String(data.token);
+
+    localStorage.setItem("authToken", token);
+    setAuthToken(token);
     setUser({
-      name: "Meera Nair",
-      email: email || "meera.nair@toxiclens.ai",
-      phone: "+91 98765 43210",
-      role: "Admin",
-      scanCount: 1420,
-      avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=256",
-      joinedDate: "2026-03-10",
-      achievements: ["Safety Guardian", "Real-Time Watchdog", "Text Scholar", "Accuracy Champion"],
+      name: backendUser.name,
+      email: backendUser.email,
+      phone: "",
+      role: backendUser.role === "admin" ? "Admin" : "Standard",
+      scanCount: 0,
+      avatar: "",
+      joinedDate: new Date().toISOString().split("T")[0],
+      achievements: [],
     });
     setView("dashboard");
-    showToast("Logged in successfully!", "success");
+    showToast((data.message as string) || "Login successful", "success");
     addAdminLog("User Session Login");
     return true;
   };
 
   const logoutUser = () => {
+    localStorage.removeItem("authToken");
+    setAuthToken(null);
     setUser(null);
     setView("landing");
     showToast("Logged out successfully.", "info");
     addAdminLog("User Session Logout");
   };
 
-  const registerUser = (name: string, email: string) => {
-    setUser({
-      name: name,
-      email: email,
-      phone: "+91 00000 00000",
-      role: "Standard",
-      scanCount: 0,
-      avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=256",
-      joinedDate: new Date().toISOString().split("T")[0],
-      achievements: ["New Recruit"],
+  const registerUser = async (
+    name: string,
+    email: string,
+    password: string,
+    agreeTerms: boolean
+  ): Promise<boolean> => {
+    const { ok, data } = await authRequest("register", {
+      name,
+      email,
+      password,
+      agreeTerms,
     });
-    setView("dashboard");
-    showToast("Account registered successfully!", "success");
-    addAdminLog("Account Registered");
-  };
 
-  const verifyOtpCode = (otp: string) => {
-    if (otp.length === 6) {
-      showToast("OTP Verification Successful", "success");
-      return true;
+    if (!ok) {
+      showToast(
+        (data.message as string) || "Registration failed",
+        "error"
+      );
+      return false;
     }
-    showToast("Invalid OTP code. Please enter 6 digits.", "error");
-    return false;
+
+    showToast(
+      (data.message as string) || "Registration OTP sent successfully",
+      "info"
+    );
+    return true;
   };
 
-  const resetUserPassword = (_password: string) => {
-    showToast("Password has been reset successfully.", "success");
+  const verifyRegisterOtp = async (
+    email: string,
+    otp: string
+  ): Promise<boolean> => {
+    const { ok, data } = await authRequest("verify-register-otp", {
+      email,
+      otp,
+    });
+
+    if (!ok) {
+      showToast(
+        (data.message as string) || "OTP verification failed",
+        "error"
+      );
+      return false;
+    }
+
+    showToast(
+      (data.message as string) || "Email verified and registration successful",
+      "success"
+    );
+    return true;
+  };
+
+  const forgotPassword = async (email: string): Promise<boolean> => {
+    const { ok, data } = await authRequest("forgot-password", { email });
+
+    if (!ok) {
+      showToast(
+        (data.message as string) || "Unable to send password reset OTP",
+        "error"
+      );
+      return false;
+    }
+
+    showToast(
+      (data.message as string) || "Password reset OTP sent successfully",
+      "info"
+    );
+    return true;
+  };
+
+  const verifyResetOtp = async (
+    email: string,
+    otp: string
+  ): Promise<boolean> => {
+    const { ok, data } = await authRequest("verify-reset-otp", { email, otp });
+
+    if (!ok) {
+      showToast(
+        (data.message as string) || "OTP verification failed",
+        "error"
+      );
+      return false;
+    }
+
+    showToast(
+      (data.message as string) || "OTP verified successfully",
+      "success"
+    );
+    return true;
+  };
+
+  const resetUserPassword = async (
+    email: string,
+    password: string,
+    confirmPassword: string
+  ): Promise<boolean> => {
+    const { ok, data } = await authRequest("reset-password", {
+      email,
+      password,
+      confirmPassword,
+    });
+
+    if (!ok) {
+      showToast(
+        (data.message as string) || "Password reset failed",
+        "error"
+      );
+      return false;
+    }
+
+    showToast(
+      (data.message as string) || "Password reset successful",
+      "success"
+    );
     setView("login");
+    return true;
   };
 
   const addAdminLog = (action: string) => {
@@ -516,6 +672,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider
       value={{
         user,
+        authToken,
         currentView,
         history,
         notifications,
@@ -528,7 +685,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loginUser,
         logoutUser,
         registerUser,
-        verifyOtpCode,
+        verifyRegisterOtp,
+        forgotPassword,
+        verifyResetOtp,
         resetUserPassword,
         runMockTextAnalysis,
         runMockOcrAnalysis,
