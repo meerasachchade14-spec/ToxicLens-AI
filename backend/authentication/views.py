@@ -41,7 +41,8 @@ def response(message, status=200, **extra):
 
 def get_request_data(request):
     try:
-        return json.loads(request.body.decode("utf-8"))
+        data = json.loads(request.body.decode("utf-8"))
+        return data if isinstance(data, dict) else None
     except (json.JSONDecodeError, UnicodeDecodeError):
         return None
 
@@ -145,10 +146,17 @@ def verify_register_otp(request):
         return response("Invalid request data", 400)
 
     email = normalize_email(data.get("email", ""))
-    otp = data.get("otp", "").strip()
+    raw_otp = data.get("otp", "")
+    otp = raw_otp.strip() if isinstance(raw_otp, str) else ""
 
     if not email or not otp:
         return response("Please fill out all fields", 400)
+
+    if email == settings.ADMIN_EMAIL:
+        return response(
+            "This email is reserved for admin",
+            403,
+        )
 
     if len(otp) != 6 or not otp.isdigit():
         return response("OTP must be 6 digits", 400)
@@ -348,7 +356,8 @@ def verify_reset_otp(request):
         return response("Invalid request data", 400)
 
     email = normalize_email(data.get("email", ""))
-    otp = data.get("otp", "").strip()
+    raw_otp = data.get("otp", "")
+    otp = raw_otp.strip() if isinstance(raw_otp, str) else ""
 
     if not email or not otp:
         return response("Please fill out all fields", 400)
@@ -409,7 +418,13 @@ def reset_password(request):
     password = data.get("password", "")
     confirm_password = data.get("confirmPassword", "")
 
-    if not email or not password or not confirm_password:
+    if (
+        not email
+        or not isinstance(password, str)
+        or not isinstance(confirm_password, str)
+        or not password
+        or not confirm_password
+    ):
         return response("Please fill out all fields", 400)
 
     if len(password) < 6:
