@@ -1,296 +1,281 @@
-import React, { useState } from "react";
-import { useApp, type ScanRecord } from "../context/AppContext";
+
+import React, { useRef, useState } from "react";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
-  Scan, Upload, Image, RefreshCw, Sparkles, CheckCircle, AlertTriangle,
-  Brain, Trash2, Download, Eye
+  Scan,
+  Upload,
+  Image,
+  Trash2,
+  Eye,
+  AlertCircle,
+  FileImage,
 } from "lucide-react";
 
 export const OcrDetection: React.FC = () => {
-  const { runMockOcrAnalysis, showToast } = useApp();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [imageName, setImageName] = useState("");
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanStep, setScanStep] = useState("");
-  const [result, setResult] = useState<ScanRecord | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
-  const ocrPresets = [
-    {
-      name: "discord_harassment.png",
-      label: "Discord Chat Threat",
-      text: "Stop posting here, or I will track your IP address and break your face. 🔪",
-      imageUrl: "https://images.unsplash.com/photo-1614680376593-902f74fa0d41?q=80&w=256",
-    },
-    {
-      name: "tweet_insult.png",
-      label: "Toxic Twitter Comment",
-      text: "You are an absolute idiot. No wonder everybody hates you. Delete your account.",
-      imageUrl: "https://images.unsplash.com/photo-1611605698335-8b15d27e03f9?q=80&w=256",
-    },
-    {
-      name: "slack_constructive.png",
-      label: "Safe Team Chat",
-      text: "Wow! The new dashboard updates look fantastic. Excellent design choices, guys!",
-      imageUrl: "https://images.unsplash.com/photo-1556761175-5973dc0f32e7?q=80&w=256",
-    },
-  ];
+  const handleFileSelect = (file?: File) => {
+    if (!file) return;
 
-  const handleSelectPreset = (preset: typeof ocrPresets[0]) => {
-    setSelectedImage(preset.imageUrl);
-    setImageName(preset.name);
-    setResult(null);
-    setIsScanning(true);
+    const allowedTypes = ["image/png", "image/jpeg", "image/jpg"];
 
-    // Multi-phase OCR OCR status mock
-    setScanStep("Initializing EasyOCR Engine...");
-    setTimeout(() => {
-      setScanStep("Extracting text boundaries (OCR Grid)...");
-      setTimeout(() => {
-        setScanStep("Translating font mappings to UTF-8...");
-        setTimeout(() => {
-          setScanStep("Dispatching parsed tokens to transformer...");
-          setTimeout(() => {
-            const scanResult = runMockOcrAnalysis(preset.name, preset.text);
-            setResult(scanResult);
-            setIsScanning(false);
-            setScanStep("");
-            showToast("OCR analysis successfully completed!", "success");
-          }, 800);
-        }, 800);
-      }, 800);
-    }, 800);
+    if (!allowedTypes.includes(file.type)) {
+      alert("Please upload a PNG, JPG, or JPEG image.");
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      alert("Image size must be less than 5MB.");
+      return;
+    }
+
+    const imageUrl = URL.createObjectURL(file);
+
+    setSelectedImage((previous) => {
+      if (previous) URL.revokeObjectURL(previous);
+      return imageUrl;
+    });
+
+    setImageName(file.name);
   };
 
-  const handleFileDrop = (e: React.DragEvent) => {
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    showToast("Processing custom screenshot upload...", "info");
-    // Auto load Preset 1 for simulation
-    handleSelectPreset(ocrPresets[0]);
+    setIsDragging(false);
+    handleFileSelect(e.dataTransfer.files?.[0]);
   };
 
   const handleClear = () => {
+    if (selectedImage) {
+      URL.revokeObjectURL(selectedImage);
+    }
+
     setSelectedImage(null);
     setImageName("");
-    setResult(null);
-    setIsScanning(false);
-    setScanStep("");
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   };
 
   return (
     <div className="flex-1 p-8 overflow-y-auto max-h-screen">
-      {/* Header */}
+
+      {/* PAGE HEADER */}
       <div className="text-left mb-8">
         <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
-          <Scan className="w-7 h-7 text-primary" /> OCR Screenshot Detection Page
+          <Scan className="w-7 h-7 text-primary" />
+          OCR Screenshot Detection
         </h1>
+
         <p className="text-body text-text-sub mt-1">
-          Upload screenshots from Discord, Twitter, Instagram, or email. Extract written assets using AI vision models and analyze for abuse.
+          Upload screenshots from Discord, Twitter, Instagram, or other
+          platforms to extract text and detect harmful content.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Side: Upload Zone */}
+
+        {/* LEFT SIDE: IMAGE UPLOAD */}
         <div className="lg:col-span-6 flex flex-col gap-6">
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleFileDrop}
-            className="relative rounded-2xl border border-dashed border-2 border-glass bg-surface-glass p-8 backdrop-blur-md text-center flex flex-col items-center justify-center cursor-pointer hover:border-primary/40 min-h-[300px] transition-all duration-300 shadow-lg"
-          >
-            {selectedImage ? (
-              <div className="flex flex-col items-center gap-4 w-full">
-                <img
-                  src={selectedImage}
-                  alt="Preview"
-                  className="w-40 h-40 object-cover rounded-2xl border border-glass shadow-md"
-                />
-                <div className="flex flex-col items-center gap-1">
-                  <span className="text-body font-bold text-text-main flex items-center gap-1">
-                    <Image className="w-4 h-4 text-primary" /> {imageName}
-                  </span>
-                  <span className="text-label text-text-sub font-semibold font-mono">Image dimension: 1080 x 1080px</span>
-                </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleClear();
-                  }}
-                  className="mt-2 flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-danger/25 bg-danger/5 hover:bg-danger/10 text-nav font-bold text-danger transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" /> Remove Image
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-4 py-6">
-                <div className="w-16 h-16 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-inner">
-                  <Upload className="w-6 h-6" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <h3 className="heading-card font-bold text-text-main">Drag and Drop Screenshot Here</h3>
-                  <p className="text-body text-text-sub max-w-xs">
-                    Supports PNG, JPG, or JPEG file extensions. Max size limit: 5MB.
-                  </p>
-                </div>
-                <button className="px-4 py-2 rounded-xl bg-surface-glass border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">
-                  Browse Files
-                </button>
-              </div>
-            )}
 
-            {/* Scanning overlay */}
-            {isScanning && (
-              <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center gap-4 p-6">
-                <RefreshCw className="w-10 h-10 text-primary animate-spin" />
-                <div className="flex flex-col items-center gap-1.5 text-center">
-                  <span className="text-body font-bold text-text-main uppercase tracking-widest animate-pulse">Running AI Vision Pipeline</span>
-                  <span className="text-sm text-accent font-semibold font-mono">{scanStep}</span>
-                </div>
-                <div className="w-48 h-1.5 bg-white/5 rounded-full overflow-hidden border border-white/5">
-                  <div className="h-full bg-primary rounded-full animate-[shimmer_2s_infinite] w-2/3" />
-                </div>
-              </div>
-            )}
-          </div>
+          <GlassCard className="p-6 flex flex-col gap-5">
 
-          {/* Sample Presets card */}
-          <GlassCard className="p-6 text-left flex flex-col gap-4">
-            <h3 className="heading-card font-bold text-text-main">Test Sample Screenshots</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {ocrPresets.map((preset, index) => (
-                <button
-                  key={index}
-                  onClick={() => handleSelectPreset(preset)}
-                  className="p-3 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 hover:border-primary/35 hover:bg-primary/5 transition-all text-left flex flex-col gap-2 cursor-pointer group"
-                >
-                  <img src={preset.imageUrl} alt={preset.name} className="w-full h-20 object-cover rounded-lg border border-glass" />
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-sm font-bold text-text-main truncate group-hover:text-primary transition-colors">{preset.label}</span>
-                    <span className="text-label text-text-sub font-mono truncate">{preset.name}</span>
-                  </div>
-                </button>
-              ))}
+            <div className="flex items-center justify-between">
+              <h2 className="heading-card font-bold text-text-main">
+                Upload Screenshot
+              </h2>
+
+              <span className="text-label text-text-sub font-semibold">
+                MAX 5 MB
+              </span>
             </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+              className="hidden"
+              onChange={(e) => handleFileSelect(e.target.files?.[0])}
+            />
+
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              onClick={() => {
+                if (!selectedImage) {
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={`
+                relative rounded-2xl border-2 border-dashed
+                bg-surface-glass backdrop-blur-md
+                text-center flex flex-col items-center
+                justify-center min-h-[330px] p-8
+                transition-all duration-300
+                ${
+                  isDragging
+                    ? "border-primary bg-primary/10"
+                    : "border-glass hover:border-primary/40"
+                }
+                ${!selectedImage ? "cursor-pointer" : ""}
+              `}
+            >
+
+              {selectedImage ? (
+                <div className="flex flex-col items-center gap-4 w-full">
+
+                  <img
+                    src={selectedImage}
+                    alt="Uploaded screenshot preview"
+                    className="max-w-full max-h-[260px] object-contain rounded-xl border border-glass shadow-lg"
+                  />
+
+                  <div className="flex flex-col items-center gap-1 min-w-0">
+                    <span className="text-body font-bold text-text-main flex items-center gap-2">
+                      <Image className="w-4 h-4 text-primary" />
+                      Uploaded Successfully
+                    </span>
+
+                    <span className="text-label text-text-sub font-mono break-all">
+                      {imageName}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap justify-center gap-3 mt-2">
+
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 transition-all cursor-pointer"
+                    >
+                      <Upload className="w-4 h-4" />
+                      Change Image
+                    </button>
+
+                    <button
+                      onClick={handleClear}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl border border-danger/25 bg-danger/5 hover:bg-danger/10 text-nav font-bold text-danger transition-all cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Remove
+                    </button>
+
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-5 py-6">
+
+                  <div className="w-20 h-20 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-inner">
+                    <Upload className="w-9 h-9" />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <h3 className="heading-card font-bold text-text-main">
+                      Drag & Drop Your Screenshot
+                    </h3>
+
+                    <p className="text-body text-text-sub max-w-xs mx-auto leading-relaxed">
+                      Drag your screenshot here or browse files from
+                      your device.
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      fileInputRef.current?.click();
+                    }}
+                    className="flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-nav font-bold shadow-lg shadow-primary/20 hover:opacity-90 transition-all cursor-pointer"
+                  >
+                    <FileImage className="w-4 h-4" />
+                    Browse Files
+                  </button>
+
+                  <span className="text-label text-text-sub">
+                    Supported formats: PNG, JPG, JPEG
+                  </span>
+
+                </div>
+              )}
+            </div>
+          </GlassCard>
+
+          {/* UPLOAD INFORMATION */}
+          <GlassCard className="p-5 flex flex-col gap-3 text-left">
+
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-primary" />
+              <h3 className="heading-card font-bold text-text-main">
+                Upload Guidelines
+              </h3>
+            </div>
+
+            <ul className="flex flex-col gap-2 text-body text-text-sub">
+              <li>• Upload clear and readable screenshots.</li>
+              <li>• Supported formats: PNG, JPG and JPEG.</li>
+              <li>• Maximum image size: 5 MB.</li>
+              <li>• Avoid blurry or cropped screenshots.</li>
+            </ul>
+
           </GlassCard>
         </div>
 
-        {/* Right Side: Analysis Display */}
+        {/* RIGHT SIDE: OCR INFORMATION */}
         <div className="lg:col-span-6">
-          {!result && !isScanning && (
-            <GlassCard className="p-12 text-center flex flex-col items-center justify-center gap-4 h-[300px]">
-              <div className="w-16 h-16 rounded-full border border-dashed border-glass flex items-center justify-center text-text-sub">
-                <Scan className="w-8 h-8 opacity-40" />
-              </div>
-              <h3 className="heading-card font-bold text-text-main">No Image Loaded</h3>
-              <p className="text-body text-text-sub max-w-xs leading-relaxed">
-                Drag a file or click one of the test sample screenshots to trigger OCR extracting processes.
-              </p>
-            </GlassCard>
-          )}
 
-          {result && (
-            <div className="flex flex-col gap-6 animate-[scaleIn_0.3s_cubic-bezier(0.16,1,0.3,1)]">
-              {/* Extracted Text */}
-              <GlassCard className="p-6 text-left flex flex-col gap-3">
-                <div className="flex flex-wrap justify-between items-center gap-2">
-                  <span className="heading-card font-bold text-text-main flex items-center gap-1.5">
-                    <Eye className="w-5 h-5 text-primary" /> Extracted Text (OCR output)
-                  </span>
-                  <span className="text-label bg-primary/10 border border-primary/20 text-primary px-2.5 py-0.5 rounded-full font-bold font-mono">
-                    OCR Conf: {result.ocrConfidence}%
-                  </span>
-                </div>
-                <div className="p-3.5 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/30 text-body font-medium font-mono text-text-main leading-relaxed select-all">
-                  "{result.content}"
-                </div>
-              </GlassCard>
+          <GlassCard className="p-8 min-h-[330px] flex flex-col items-center justify-center text-center gap-5">
 
-              {/* Analysis outcome */}
-              <GlassCard
-                glow
-                glowColor={result.isBullying ? "danger" : "success"}
-                className="p-6 flex flex-col gap-5 text-left"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="heading-card font-bold text-text-main">Transformer Outcome</span>
-                  {result.isBullying ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-danger/25 bg-danger/10 text-sm font-bold text-danger">
-                      <AlertTriangle className="w-4 h-4" /> Cyberbullying
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-success/25 bg-success/10 text-sm font-bold text-success">
-                      <CheckCircle className="w-4 h-4" /> Safe Content
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="p-3 py-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
-                    <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Toxicity Score</span>
-                    <span className="text-2xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
-                      {result.toxicityScore}%
-                    </span>
-                  </div>
-                  <div className="p-3 py-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
-                    <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Classification Conf</span>
-                    <span className="text-2xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
-                      {result.confidence}%
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-3 text-body border-b border-glass pb-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-text-sub font-semibold">Category:</span>
-                    <span className="text-text-main font-bold">{result.category}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-text-sub font-semibold">Severity Rating:</span>
-                    <span
-                      className={`font-bold px-2.5 py-0.5 rounded-md text-label uppercase
-                        ${result.severity === "Extreme" ? "bg-danger text-white" : ""}
-                        ${result.severity === "High" ? "bg-danger/20 text-danger border border-danger/10" : ""}
-                        ${result.severity === "Medium" ? "bg-warning/20 text-warning border border-warning/10" : ""}
-                        ${result.severity === "Low" ? "bg-success/20 text-success border border-success/10" : ""}
-                      `}
-                    >
-                      {result.severity}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-text-sub font-semibold">Associated Image:</span>
-                    <span className="text-text-main font-bold font-mono">{result.ocrImageName}</span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/30 text-body leading-relaxed text-text-sub">
-                  <span className="font-bold text-text-main flex items-center gap-1.5 mb-1">
-                    <Brain className="w-4 h-4 text-primary" /> Explainable AI Notes
-                  </span>
-                  {result.explanation}
-                </div>
-
-                {/* Safe suggestion */}
-                {result.isBullying && result.safeRewrite && (
-                  <div className="p-3.5 rounded-xl border border-success/25 bg-success/5 flex flex-col gap-1.5">
-                    <span className="text-label font-bold text-success uppercase tracking-wider flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" /> AI Safe Suggestion
-                    </span>
-                    <p className="text-body text-text-main font-medium italic">
-                      "{result.safeRewrite}"
-                    </p>
-                  </div>
-                )}
-
-                <div className="flex gap-2 justify-end border-t border-glass pt-4 mt-2">
-                  <button
-                    onClick={() => showToast("Incident report downloaded.", "success")}
-                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" /> Download PDF Report
-                  </button>
-                </div>
-              </GlassCard>
+            <div className="w-20 h-20 rounded-2xl border border-dashed border-primary/30 bg-primary/5 flex items-center justify-center">
+              {selectedImage ? (
+                <Eye className="w-9 h-9 text-primary" />
+              ) : (
+                <Scan className="w-9 h-9 text-primary opacity-60" />
+              )}
             </div>
-          )}
+
+            <div className="flex flex-col gap-2">
+              <h2 className="heading-card font-bold text-text-main">
+                {selectedImage
+                  ? "Screenshot Ready"
+                  : "Waiting for Screenshot"}
+              </h2>
+
+              <p className="text-body text-text-sub max-w-sm leading-relaxed">
+                {selectedImage
+                  ? "Your screenshot has been uploaded and is ready for OCR text extraction."
+                  : "Upload a screenshot to get started. Your selected image will appear here once uploaded."}
+              </p>
+            </div>
+
+            {selectedImage && (
+              <div className="w-full max-w-sm p-4 rounded-xl border border-primary/20 bg-primary/5 flex items-center gap-3 text-left">
+                <FileImage className="w-8 h-8 text-primary flex-shrink-0" />
+
+                <div className="flex flex-col min-w-0">
+                  <span className="text-nav font-bold text-text-main">
+                    Selected File
+                  </span>
+
+                  <span className="text-label text-text-sub truncate">
+                    {imageName}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <span className="text-label text-text-sub">
+              OCR extraction and AI analysis will appear here.
+            </span>
+
+          </GlassCard>
         </div>
       </div>
     </div>
