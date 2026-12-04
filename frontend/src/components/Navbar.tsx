@@ -100,7 +100,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onScrollToSection }) => {
             <button
               key={link.id}
               onClick={() => handleLinkClick(link.id)}
-              className="text-sm font-semibold text-text-sub hover:text-primary transition-colors cursor-pointer"
+              className="text-nav font-semibold text-text-sub hover:text-primary transition-colors cursor-pointer"
             >
               {link.label}
             </button>
@@ -127,7 +127,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onScrollToSection }) => {
           {/* Login */}
           <button
             onClick={() => handleAuthClick("login")}
-            className="px-5 py-2.5 text-sm font-semibold text-text-main hover:text-primary transition-colors cursor-pointer"
+            className="px-5 py-2.5 text-nav font-semibold text-text-main hover:text-primary transition-colors cursor-pointer"
           >
             Login
           </button>
@@ -135,7 +135,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onScrollToSection }) => {
           {/* Get Started */}
           <button
             onClick={() => handleAuthClick("register")}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-sm font-semibold text-white hover:opacity-90 shadow-md shadow-primary/15 hover:shadow-primary/25 hover:scale-[1.02] transition-all cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-semibold text-white hover:opacity-90 shadow-md shadow-primary/15 hover:shadow-primary/25 hover:scale-[1.02] transition-all cursor-pointer"
           >
             Get Started
             <ArrowRight className="w-4 h-4" />

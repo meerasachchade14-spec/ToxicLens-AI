@@ -108,10 +108,10 @@ export const TextDetection: React.FC = () => {
     <div className="flex-1 p-8 overflow-y-auto max-h-screen">
       {/* Page Header */}
       <div className="text-left mb-8">
-        <h1 className="text-2xl md:text-3xl font-extrabold text-text-main flex items-center gap-2.5">
-          <MessageSquare className="w-6 h-6 text-primary" /> Cyberbullying Detection Page
+        <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
+          <MessageSquare className="w-7 h-7 text-primary" /> Cyberbullying Detection Page
         </h1>
-        <p className="text-xs text-text-sub mt-1">
+        <p className="text-body text-text-sub mt-1">
           Perform multi-label semantic text scans. Detect harassment, hate speech, threats, and sarcasm across code-mixed language filters.
         </p>
       </div>
@@ -120,15 +120,15 @@ export const TextDetection: React.FC = () => {
         {/* Left Side: Input Terminal */}
         <div className="lg:col-span-7 flex flex-col gap-6">
           <GlassCard className="flex flex-col gap-5 p-6 text-left relative">
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-bold text-text-main uppercase tracking-wider">Comment Input Portal</span>
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <span className="heading-card font-bold text-text-main">Comment Input Portal</span>
               <div className="flex gap-2">
                 {(["English", "Hindi", "Hinglish"] as const).map((lang) => (
                   <button
                     key={lang}
                     onClick={() => setSelectedLang(lang)}
                     className={`
-                      px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer
+                      px-3 py-1.5 rounded-lg text-nav font-bold border transition-all cursor-pointer
                       ${selectedLang === lang
                         ? "bg-primary/10 border-primary/20 text-primary"
                         : "border-glass text-text-sub hover:text-text-main hover:bg-slate-900/10"
@@ -148,7 +148,7 @@ export const TextDetection: React.FC = () => {
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder="Enter any social media comment, threat, or post content..."
                 rows={6}
-                className="w-full glass-input p-4 rounded-xl text-sm font-medium resize-none"
+                className="w-full glass-input p-4 rounded-xl text-body font-medium resize-none"
               />
               {/* Voice Input Trigger */}
               <button
@@ -170,7 +170,7 @@ export const TextDetection: React.FC = () => {
             <div className="flex items-center justify-between gap-4">
               <button
                 onClick={handleClear}
-                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-xs font-bold text-danger hover:bg-danger/5 hover:border-danger/25 transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-danger hover:bg-danger/5 hover:border-danger/25 transition-colors cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" /> Clear
               </button>
@@ -178,7 +178,7 @@ export const TextDetection: React.FC = () => {
               <button
                 onClick={handleAnalyze}
                 disabled={isAnalyzing}
-                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-xs font-bold text-white hover:opacity-90 shadow-md shadow-primary/15 transition-all cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-md shadow-primary/15 transition-all cursor-pointer disabled:opacity-50"
               >
                 {isAnalyzing ? (
                   <>
@@ -195,13 +195,13 @@ export const TextDetection: React.FC = () => {
 
           {/* Preset Buttons Block */}
           <GlassCard className="p-6 text-left flex flex-col gap-4">
-            <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Analysis Presets (Click to Load)</h3>
+            <h3 className="heading-card font-bold text-text-main">Analysis Presets (Click to Load)</h3>
             <div className="flex flex-wrap gap-2.5">
               {presets.map((preset, index) => (
                 <button
                   key={index}
                   onClick={() => handlePresetSelect(preset)}
-                  className="py-2 px-3 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 hover:border-primary/35 hover:bg-primary/5 transition-all text-xs font-semibold text-text-sub hover:text-text-main cursor-pointer"
+                  className="py-2 px-3.5 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 hover:border-primary/35 hover:bg-primary/5 transition-all text-nav font-semibold text-text-sub hover:text-text-main cursor-pointer"
                 >
                   {preset.label}
                 </button>
@@ -218,8 +218,8 @@ export const TextDetection: React.FC = () => {
               <div className="w-16 h-16 rounded-full border border-dashed border-glass flex items-center justify-center text-text-sub">
                 <Brain className="w-8 h-8 opacity-40" />
               </div>
-              <h3 className="text-sm font-bold text-text-main">Awaiting Input Scan</h3>
-              <p className="text-xs text-text-sub max-w-[280px] leading-relaxed">
+              <h3 className="heading-card font-bold text-text-main">Awaiting Input Scan</h3>
+              <p className="text-body text-text-sub max-w-xs leading-relaxed">
                 Provide text or select an analysis preset to launch the ToxicLens multi-layered moderation pipeline.
               </p>
             </GlassCard>
@@ -255,16 +255,16 @@ export const TextDetection: React.FC = () => {
                 className="p-6 flex flex-col gap-5 text-left animate-[scaleIn_0.3s_cubic-bezier(0.16,1,0.3,1)]"
               >
                 {/* Header indicators */}
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-text-main uppercase tracking-wider">Classification Outcome</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="heading-card font-bold text-text-main">Classification Outcome</span>
                   <div className="flex items-center gap-2">
                     {result.isBullying ? (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-danger/20 bg-danger/10 text-xs font-bold text-danger">
-                        <AlertTriangle className="w-3.5 h-3.5" /> Cyberbullying
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-danger/20 bg-danger/10 text-sm font-bold text-danger">
+                        <AlertTriangle className="w-4 h-4" /> Cyberbullying
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-success/20 bg-success/10 text-xs font-bold text-success">
-                        <CheckCircle className="w-3.5 h-3.5" /> Safe Content
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-success/20 bg-success/10 text-sm font-bold text-success">
+                        <CheckCircle className="w-4 h-4" /> Safe Content
                       </span>
                     )}
                   </div>
@@ -273,33 +273,33 @@ export const TextDetection: React.FC = () => {
                 {/* Score indicators */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="p-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
-                    <span className="text-[10px] text-text-sub font-bold block uppercase tracking-wider">Toxicity Score</span>
-                    <span className="text-2xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
+                    <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Toxicity Score</span>
+                    <span className="text-3xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
                       {result.toxicityScore}%
-                      <Activity className="w-4.5 h-4.5 text-danger mb-1" />
+                      <Activity className="w-5 h-5 text-danger mb-1" />
                     </span>
                   </div>
 
                   <div className="p-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
-                    <span className="text-[10px] text-text-sub font-bold block uppercase tracking-wider">Confidence Level</span>
-                    <span className="text-2xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
+                    <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Confidence Level</span>
+                    <span className="text-3xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
                       {result.confidence}%
-                      <CheckCircle className="w-4.5 h-4.5 text-success mb-1" />
+                      <CheckCircle className="w-5 h-5 text-success mb-1" />
                     </span>
                   </div>
                 </div>
 
                 {/* Category metadata */}
                 <div className="flex flex-col gap-3.5 py-1">
-                  <div className="flex items-center justify-between text-xs border-b border-glass pb-2">
+                  <div className="flex items-center justify-between text-body border-b border-glass pb-2">
                     <span className="text-text-sub font-semibold">Abuse Category:</span>
                     <span className="text-text-main font-bold">{result.category}</span>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs border-b border-glass pb-2">
+                  <div className="flex items-center justify-between text-body border-b border-glass pb-2">
                     <span className="text-text-sub font-semibold">Severity Rating:</span>
                     <span
-                      className={`font-bold px-2 py-0.5 rounded-md text-[10px] uppercase
+                      className={`font-bold px-2.5 py-0.5 rounded-md text-label uppercase
                         ${result.severity === "Extreme" ? "bg-danger text-white" : ""}
                         ${result.severity === "High" ? "bg-danger/20 text-danger border border-danger/10" : ""}
                         ${result.severity === "Medium" ? "bg-warning/20 text-warning border border-warning/10" : ""}
@@ -310,10 +310,10 @@ export const TextDetection: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs border-b border-glass pb-2">
+                  <div className="flex items-center justify-between text-body border-b border-glass pb-2">
                     <span className="text-text-sub font-semibold">Emotion Signature:</span>
                     <span className="text-text-main font-bold inline-flex items-center gap-1">
-                      <Smile className="w-3.5 h-3.5 text-accent" /> {result.emotion}
+                      <Smile className="w-4 h-4 text-accent" /> {result.emotion}
                     </span>
                   </div>
                 </div>
@@ -321,10 +321,10 @@ export const TextDetection: React.FC = () => {
                 {/* Flagged words */}
                 {result.isBullying && result.flaggedWords.length > 0 && (
                   <div className="flex flex-col gap-2">
-                    <span className="text-[10px] font-bold text-text-sub uppercase tracking-wider">Flagged Abuse Keywords:</span>
+                    <span className="text-label font-bold text-text-sub uppercase tracking-wider">Flagged Abuse Keywords:</span>
                     <div className="flex flex-wrap gap-1.5">
                       {result.flaggedWords.map((word, i) => (
-                        <span key={i} className="py-1 px-2.5 rounded-lg border border-danger/25 bg-danger/10 text-[10px] font-bold text-danger shadow-sm">
+                        <span key={i} className="py-1 px-2.5 rounded-lg border border-danger/25 bg-danger/10 text-label font-bold text-danger shadow-sm">
                           {word}
                         </span>
                       ))}
@@ -333,9 +333,9 @@ export const TextDetection: React.FC = () => {
                 )}
 
                 {/* Explainable AI block */}
-                <div className="p-3.5 rounded-xl border border-glass bg-slate-900/35 light:bg-slate-50/35 text-[11px] leading-relaxed text-text-sub">
-                  <span className="font-bold text-text-main flex items-center gap-1 mb-1">
-                    <Brain className="w-3.5 h-3.5 text-primary" /> Explainable AI Decision logic
+                <div className="p-3.5 rounded-xl border border-glass bg-slate-900/35 light:bg-slate-50/35 text-body leading-relaxed text-text-sub">
+                  <span className="font-bold text-text-main flex items-center gap-1.5 mb-1">
+                    <Brain className="w-4 h-4 text-primary" /> Explainable AI Decision logic
                   </span>
                   {result.explanation}
                 </div>
@@ -344,7 +344,7 @@ export const TextDetection: React.FC = () => {
                 {result.isBullying && result.safeRewrite && (
                   <div className="p-4 rounded-xl border border-success/25 bg-success/5 flex flex-col gap-2.5 relative">
                     <div className="flex justify-between items-center">
-                      <span className="text-[10px] font-bold text-success uppercase tracking-wider flex items-center gap-1">
+                      <span className="text-label font-bold text-success uppercase tracking-wider flex items-center gap-1">
                         <Sparkles className="w-3.5 h-3.5" /> AI Safe Suggestion
                       </span>
                       <button
@@ -355,7 +355,7 @@ export const TextDetection: React.FC = () => {
                         <Copy className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <p className="text-xs text-text-main font-medium italic select-all leading-relaxed">
+                    <p className="text-body text-text-main font-medium italic select-all leading-relaxed">
                       "{result.safeRewrite}"
                     </p>
                   </div>
@@ -365,24 +365,24 @@ export const TextDetection: React.FC = () => {
                 <div className="flex gap-2 justify-between border-t border-glass pt-4 mt-2">
                   <button
                     onClick={handleSave}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-glass bg-surface-glass text-xs font-semibold text-text-main hover:border-primary/25 transition-all cursor-pointer"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-glass bg-surface-glass text-nav font-semibold text-text-main hover:border-primary/25 transition-all cursor-pointer"
                   >
-                    <Save className="w-3.5 h-3.5 text-primary" /> Save
+                    <Save className="w-4 h-4 text-primary" /> Save
                   </button>
                   
                   <div className="flex gap-2">
                     <button
                       onClick={handleShare}
-                      className="p-2 rounded-xl border border-glass bg-surface-glass text-text-sub hover:text-primary transition-all cursor-pointer"
+                      className="p-2.5 rounded-xl border border-glass bg-surface-glass text-text-sub hover:text-primary transition-all cursor-pointer"
                       title="Share report"
                     >
-                      <Share2 className="w-3.5 h-3.5" />
+                      <Share2 className="w-4 h-4" />
                     </button>
                     <button
                       onClick={handleDownload}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary to-secondary text-xs font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer"
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5" /> Report
+                      <Download className="w-4 h-4" /> Report
                     </button>
                   </div>
                 </div>

@@ -80,7 +80,7 @@ export const LineChart: React.FC<LineChartProps> = ({ data, height = 200 }) => {
                 x={padding - 10}
                 y={y + 4}
                 fill="var(--text-secondary)"
-                fontSize="10"
+                fontSize="12"
                 textAnchor="end"
                 className="font-mono opacity-80"
               >
@@ -112,7 +112,7 @@ export const LineChart: React.FC<LineChartProps> = ({ data, height = 200 }) => {
             x={p.x}
             y={chartHeight - 12}
             fill="var(--text-secondary)"
-            fontSize="10"
+            fontSize="12"
             textAnchor="middle"
             className="font-medium opacity-80"
           >
@@ -166,7 +166,7 @@ export const LineChart: React.FC<LineChartProps> = ({ data, height = 200 }) => {
       {/* Floating Tooltip HTML Overlay */}
       {hoveredIndex !== null && points[hoveredIndex] && (
         <div
-          className="absolute glass-panel p-2 rounded-lg text-xs pointer-events-none transition-all duration-150 shadow-md border border-primary/20"
+          className="absolute glass-panel p-2 rounded-lg text-sm pointer-events-none transition-all duration-150 shadow-md border border-primary/20"
           style={{
             left: `${(points[hoveredIndex].x / chartWidth) * 100}%`,
             top: `${(points[hoveredIndex].y / chartHeight) * 100 - 25}%`,
@@ -247,7 +247,7 @@ export const BarChart: React.FC<BarChartProps> = ({ data, height = 200 }) => {
                 x={padding - 10}
                 y={y + 4}
                 fill="var(--text-secondary)"
-                fontSize="10"
+                fontSize="12"
                 textAnchor="end"
                 className="font-mono opacity-80"
               >
@@ -299,7 +299,7 @@ export const BarChart: React.FC<BarChartProps> = ({ data, height = 200 }) => {
             x={p.x + barWidth / 2}
             y={chartHeight - 12}
             fill="var(--text-secondary)"
-            fontSize="10"
+            fontSize="12"
             textAnchor="middle"
             className="font-medium opacity-80"
           >
@@ -311,7 +311,7 @@ export const BarChart: React.FC<BarChartProps> = ({ data, height = 200 }) => {
       {/* Floating Tooltip HTML Overlay */}
       {hoveredIndex !== null && points[hoveredIndex] && (
         <div
-          className="absolute glass-panel p-2 rounded-lg text-xs pointer-events-none transition-all duration-150 shadow-md border border-primary/20"
+          className="absolute glass-panel p-2 rounded-lg text-sm pointer-events-none transition-all duration-150 shadow-md border border-primary/20"
           style={{
             left: `${((points[hoveredIndex].x + barWidth / 2) / chartWidth) * 100}%`,
             top: `${(points[hoveredIndex].y / chartHeight) * 100 - 15}%`,
@@ -395,18 +395,18 @@ export const PieChart: React.FC<PieChartProps> = ({ data, size = 180 }) => {
         </svg>
 
         {/* Center label */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-4">
           {hoveredIndex === null ? (
             <>
-              <span className="text-xl font-bold text-main">{total}</span>
-              <span className="text-[10px] text-sub uppercase tracking-wider">Total Scans</span>
+              <span className="text-2xl font-bold text-main">{total}</span>
+              <span className="text-label text-sub uppercase tracking-wide leading-tight">Total Scans</span>
             </>
           ) : (
             <>
-              <span className="text-xl font-bold" style={{ color: slices[hoveredIndex].color }}>
+              <span className="text-2xl font-bold" style={{ color: slices[hoveredIndex].color }}>
                 {Math.round(slices[hoveredIndex].percentage)}%
               </span>
-              <span className="text-[10px] text-sub uppercase tracking-wider">
+              <span className="text-label text-sub uppercase tracking-wide leading-tight">
                 {slices[hoveredIndex].label}
               </span>
             </>
@@ -419,7 +419,7 @@ export const PieChart: React.FC<PieChartProps> = ({ data, size = 180 }) => {
         {slices.map((slice, index) => (
           <div
             key={index}
-            className="flex items-center gap-2.5 cursor-pointer text-xs font-medium"
+            className="flex items-center gap-2.5 cursor-pointer text-sm font-medium"
             onMouseEnter={() => setHoveredIndex(index)}
             onMouseLeave={() => setHoveredIndex(null)}
             style={{ opacity: hoveredIndex === null || hoveredIndex === index ? 1 : 0.5 }}
@@ -432,8 +432,8 @@ export const PieChart: React.FC<PieChartProps> = ({ data, size = 180 }) => {
               }}
             />
             <div className="flex flex-col">
-              <span className="text-main font-semibold">{slice.label}</span>
-              <span className="text-sub text-[10px]">
+              <span className="text-main font-semibold text-nav">{slice.label}</span>
+              <span className="text-sub text-label">
                 {slice.value} Scans ({Math.round(slice.percentage)}%)
               </span>
             </div>
@@ -503,12 +503,12 @@ export const RadialChart: React.FC<RadialChartProps> = ({ data, size = 180 }) =>
       {/* Legend */}
       <div className="flex flex-col gap-1.5">
         {data.map((item, index) => (
-          <div key={index} className="flex items-center gap-2 text-[11px]">
+          <div key={index} className="flex items-center gap-2 text-label">
             <span
               className="w-2.5 h-2.5 rounded-full"
               style={{ backgroundColor: item.color }}
             />
-            <span className="text-sub font-medium w-16">{item.label}</span>
+            <span className="text-sub font-medium w-20">{item.label}</span>
             <span className="text-main font-semibold font-mono">{item.value}%</span>
           </div>
         ))}

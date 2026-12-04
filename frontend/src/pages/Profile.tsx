@@ -48,10 +48,10 @@ export const ProfilePage: React.FC = () => {
     <div className="flex-1 p-8 overflow-y-auto max-h-screen">
       {/* Header */}
       <div className="text-left mb-8">
-        <h1 className="text-2xl md:text-3xl font-extrabold text-text-main flex items-center gap-2.5">
-          <UserCircle className="w-6 h-6 text-primary" /> Profile Details
+        <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
+          <UserCircle className="w-7 h-7 text-primary" /> Profile Details
         </h1>
-        <p className="text-xs text-text-sub mt-1">Review your moderator statistics, update user information, and inspect safety achievements.</p>
+        <p className="text-body text-text-sub mt-1">Review your moderator statistics, update user information, and inspect safety achievements.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -64,8 +64,8 @@ export const ProfilePage: React.FC = () => {
               className="w-24 h-24 rounded-full border-2 border-primary object-cover shadow-lg"
             />
             <div className="flex flex-col gap-1">
-              <h2 className="text-lg font-bold text-text-main">{user.name}</h2>
-              <span className="text-xs text-text-sub font-semibold inline-flex items-center justify-center gap-1">
+              <h2 className="heading-card font-bold text-text-main">{user.name}</h2>
+              <span className="text-sm text-text-sub font-semibold inline-flex items-center justify-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
                 {user.role} Moderator
               </span>
@@ -75,26 +75,26 @@ export const ProfilePage: React.FC = () => {
 
             <div className="w-full grid grid-cols-2 gap-4">
               <div className="p-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20 text-left">
-                <span className="text-[10px] text-text-sub font-bold block uppercase tracking-wider">Quota Scans</span>
-                <span className="text-lg font-extrabold text-text-main font-mono mt-1">{scanStats.totalScans}</span>
+                <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Quota Scans</span>
+                <span className="text-2xl font-extrabold text-text-main font-mono mt-1">{scanStats.totalScans}</span>
               </div>
               <div className="p-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20 text-left">
-                <span className="text-[10px] text-text-sub font-bold block uppercase tracking-wider">Achievements</span>
-                <span className="text-lg font-extrabold text-text-main font-mono mt-1">{user.achievements.length}</span>
+                <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Achievements</span>
+                <span className="text-2xl font-extrabold text-text-main font-mono mt-1">{user.achievements.length}</span>
               </div>
             </div>
 
-            <div className="w-full flex flex-col gap-3 text-xs text-left mt-2">
-              <div className="flex justify-between items-center text-text-sub">
-                <span className="font-semibold flex items-center gap-1"><Mail className="w-3.5 h-3.5" /> Email:</span>
-                <span className="text-text-main font-bold truncate max-w-[180px]">{user.email}</span>
+            <div className="w-full flex flex-col gap-3 text-body text-left mt-2">
+              <div className="flex justify-between items-center text-text-sub gap-2">
+                <span className="font-semibold flex items-center gap-1.5 shrink-0"><Mail className="w-4 h-4" /> Email:</span>
+                <span className="text-text-main font-bold truncate max-w-[220px]">{user.email}</span>
               </div>
-              <div className="flex justify-between items-center text-text-sub">
-                <span className="font-semibold flex items-center gap-1"><Phone className="w-3.5 h-3.5" /> Contact:</span>
+              <div className="flex justify-between items-center text-text-sub gap-2">
+                <span className="font-semibold flex items-center gap-1.5 shrink-0"><Phone className="w-4 h-4" /> Contact:</span>
                 <span className="text-text-main font-bold">{user.phone}</span>
               </div>
-              <div className="flex justify-between items-center text-text-sub">
-                <span className="font-semibold flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> Deploy Date:</span>
+              <div className="flex justify-between items-center text-text-sub gap-2">
+                <span className="font-semibold flex items-center gap-1.5 shrink-0"><Calendar className="w-4 h-4" /> Deploy Date:</span>
                 <span className="text-text-main font-bold">{user.joinedDate}</span>
               </div>
             </div>
@@ -105,12 +105,12 @@ export const ProfilePage: React.FC = () => {
         <div className="lg:col-span-7 flex flex-col gap-6">
           {/* Form Editor */}
           <GlassCard className="p-6 text-left">
-            <h3 className="text-sm font-bold text-text-main uppercase tracking-wider mb-5">Update User Details</h3>
+            <h3 className="heading-card font-bold text-text-main mb-5">Update User Details</h3>
             
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold text-text-sub uppercase tracking-wider">Full Name</label>
+                  <label className="text-label font-bold text-text-sub uppercase tracking-wider">Full Name</label>
                   <div className="relative">
                     <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
                     <input
@@ -118,13 +118,13 @@ export const ProfilePage: React.FC = () => {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Enter name"
-                      className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-xs"
+                      className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-body"
                     />
                   </div>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold text-text-sub uppercase tracking-wider">Email Address</label>
+                  <label className="text-label font-bold text-text-sub uppercase tracking-wider">Email Address</label>
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
                     <input
@@ -132,14 +132,14 @@ export const ProfilePage: React.FC = () => {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="Enter email"
-                      className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-xs"
+                      className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-body"
                     />
                   </div>
                 </div>
               </div>
 
               <div className="flex flex-col gap-1.5 max-w-xs">
-                <label className="text-[10px] font-bold text-text-sub uppercase tracking-wider">Phone Number</label>
+                <label className="text-label font-bold text-text-sub uppercase tracking-wider">Phone Number</label>
                 <div className="relative">
                   <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
                   <input
@@ -147,14 +147,14 @@ export const ProfilePage: React.FC = () => {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="Enter contact number"
-                    className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-xs"
+                    className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-body"
                   />
                 </div>
               </div>
 
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-xs font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer self-start mt-2"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer self-start mt-2"
               >
                 Save Profile Changes
               </button>
@@ -163,7 +163,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* Gamified Achievements */}
           <GlassCard className="p-6 text-left">
-            <h3 className="text-sm font-bold text-text-main uppercase tracking-wider mb-5">Security Achievements</h3>
+            <h3 className="heading-card font-bold text-text-main mb-5">Security Achievements</h3>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {achievementBadges.map((badge, i) => (
@@ -189,8 +189,8 @@ export const ProfilePage: React.FC = () => {
                     {badge.icon}
                   </div>
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-xs font-bold text-text-main">{badge.name}</span>
-                    <span className="text-[10px] text-text-sub leading-normal">{badge.desc}</span>
+                    <span className="text-body font-bold text-text-main">{badge.name}</span>
+                    <span className="text-sm text-text-sub leading-normal">{badge.desc}</span>
                   </div>
                 </div>
               ))}

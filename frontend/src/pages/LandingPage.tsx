@@ -375,16 +375,16 @@ export const LandingPage: React.FC = () => {
               </defs>
             </svg>
 
-            <div className="absolute top-6 left-6 glass-panel py-2 px-3 rounded-full flex items-center gap-2 text-xs font-bold text-success border border-success/20">
+            <div className="absolute top-6 left-6 glass-panel py-2 px-3 rounded-full flex items-center gap-2 text-label font-bold text-success border border-success/20">
               <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
               DIGITAL SAFETY
             </div>
 
-            <div className="absolute bottom-8 right-6 glass-panel py-2.5 px-4 rounded-2xl flex flex-col text-xs font-bold border border-primary/20">
+            <div className="absolute bottom-8 right-6 glass-panel py-2.5 px-4 rounded-2xl flex flex-col text-label font-bold border border-primary/20">
               <span className="text-text-sub font-medium">
                 AI-Powered
               </span>
-              <span className="text-accent text-sm">
+              <span className="text-accent text-nav">
                 Content Analysis
               </span>
             </div>
@@ -402,10 +402,10 @@ export const LandingPage: React.FC = () => {
             { title: "Language Scope", desc: "English, Hindi & Hinglish" },
           ].map((item) => (
             <div key={item.title} className="flex flex-col gap-2">
-              <span className="text-lg md:text-xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
+              <span className="heading-card font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
                 {item.title}
               </span>
-              <span className="text-sm font-medium text-text-sub">
+              <span className="text-body font-medium text-text-sub">
                 {item.desc}
               </span>
             </div>
@@ -423,11 +423,11 @@ export const LandingPage: React.FC = () => {
             Platform Capabilities
           </span>
 
-          <h2 className="text-3xl md:text-4xl font-extrabold text-text-main">
+          <h2 className="heading-main font-extrabold text-text-main">
             Explore ToxicLens AI Features
           </h2>
 
-          <p className="text-base md:text-lg text-text-sub max-w-2xl leading-relaxed">
+          <p className="text-body md:text-lg text-text-sub max-w-2xl leading-relaxed">
             Explore the platform's key modules for cyberbullying detection,
             screenshot text extraction, analysis review and user management.
           </p>
@@ -445,11 +445,11 @@ export const LandingPage: React.FC = () => {
                 {feature.icon}
               </div>
 
-              <h3 className="text-lg font-bold text-text-main">
+              <h3 className="heading-card font-bold text-text-main">
                 {feature.title}
               </h3>
 
-              <p className="text-sm text-text-sub leading-relaxed">
+              <p className="text-body text-text-sub leading-relaxed">
                 {feature.desc}
               </p>
             </GlassCard>
@@ -474,7 +474,7 @@ export const LandingPage: React.FC = () => {
             </span>
           </h2>
 
-          <p className="text-base md:text-lg text-text-sub max-w-2xl leading-8">
+          <p className="text-body md:text-lg text-text-sub max-w-2xl leading-8">
             ToxicLens AI is designed to make content analysis simple.
             Provide text or a screenshot and explore the analysis results.
           </p>
@@ -497,11 +497,11 @@ export const LandingPage: React.FC = () => {
                   {step.icon}
                 </div>
 
-                <h3 className="text-lg font-bold mb-3 text-text-main">
+                <h3 className="heading-card font-bold mb-3 text-text-main">
                   {step.title}
                 </h3>
 
-                <p className="text-sm text-text-sub leading-7">
+                <p className="text-body text-text-sub leading-7">
                   {step.desc}
                 </p>
               </GlassCard>
@@ -520,11 +520,11 @@ export const LandingPage: React.FC = () => {
             Why Us
           </span>
 
-          <h2 className="text-3xl md:text-4xl font-extrabold text-text-main">
+          <h2 className="heading-main font-extrabold text-text-main">
             Building a Safer Digital Experience
           </h2>
 
-          <p className="text-base md:text-lg text-text-sub max-w-2xl leading-relaxed">
+          <p className="text-body md:text-lg text-text-sub max-w-2xl leading-relaxed">
             A thoughtful approach to identifying harmful communication and
             encouraging more respectful online interactions.
           </p>
@@ -540,11 +540,11 @@ export const LandingPage: React.FC = () => {
                 {benefit.icon}
               </div>
 
-              <h3 className="text-lg font-bold text-text-main">
+              <h3 className="heading-card font-bold text-text-main">
                 {benefit.title}
               </h3>
 
-              <p className="text-sm md:text-base text-text-sub leading-relaxed">
+              <p className="text-body text-text-sub leading-relaxed">
                 {benefit.desc}
               </p>
             </GlassCard>
@@ -564,11 +564,11 @@ export const LandingPage: React.FC = () => {
             Got Questions?
           </span>
 
-          <h2 className="text-3xl md:text-4xl font-extrabold text-text-main">
+          <h2 className="heading-main font-extrabold text-text-main">
             Frequently Asked Questions
           </h2>
 
-          <p className="text-base text-text-sub max-w-xl">
+          <p className="text-body text-text-sub max-w-xl">
             Find answers to common questions about ToxicLens AI, its analysis
             modules and cyberbullying detection approach.
           </p>
@@ -588,7 +588,7 @@ export const LandingPage: React.FC = () => {
                   className="w-full flex items-center justify-between gap-4 p-5 text-left font-bold text-text-main hover:bg-slate-900/20 light:hover:bg-slate-50/20 transition-colors"
                   aria-expanded={isOpen}
                 >
-                  <span className="text-sm md:text-base">
+                  <span className="text-body">
                     {faq.q}
                   </span>
 
@@ -606,7 +606,7 @@ export const LandingPage: React.FC = () => {
                       : "max-h-0 border-t-0 p-0 overflow-hidden"
                   }`}
                 >
-                  <p className="text-sm md:text-base text-text-sub leading-relaxed">
+                  <p className="text-body text-text-sub leading-relaxed">
                     {faq.a}
                   </p>
                 </div>
@@ -626,11 +626,11 @@ export const LandingPage: React.FC = () => {
             Contact
           </span>
 
-          <h2 className="text-3xl md:text-4xl font-extrabold text-text-main mt-4">
+          <h2 className="heading-main font-extrabold text-text-main mt-4">
             Get in Touch
           </h2>
 
-          <p className="text-base md:text-lg text-text-sub max-w-2xl mx-auto mt-4 leading-relaxed">
+          <p className="text-body md:text-lg text-text-sub max-w-2xl mx-auto mt-4 leading-relaxed">
             Have a question, suggestion or want to connect?
             Feel free to reach out.
           </p>
@@ -647,7 +647,7 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <h3 className="text-base font-bold text-text-main">
+                  <h3 className="heading-card font-bold text-text-main">
                     Email Address
                   </h3>
 
@@ -655,7 +655,7 @@ export const LandingPage: React.FC = () => {
                     href="https://mail.google.com/mail/?view=cm&fs=1&to=meera.ldrp.7@gmail.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-sm md:text-base font-medium text-primary hover:text-secondary transition-colors break-all"
+                    className="text-body font-medium text-primary hover:text-secondary transition-colors break-all"
                   >
                     meera.ldrp.7@gmail.com
                   </a>
@@ -673,11 +673,11 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <h3 className="text-base font-bold text-text-main">
+                  <h3 className="heading-card font-bold text-text-main">
                     Contact Number
                   </h3>
 
-                  <span className="text-sm md:text-base font-medium text-text-main">
+                  <span className="text-body font-medium text-text-main">
                     7984059194
                   </span>
 
@@ -694,11 +694,11 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <h3 className="text-base font-bold text-text-main">
+                  <h3 className="heading-card font-bold text-text-main">
                     Location
                   </h3>
 
-                  <span className="text-sm md:text-base font-medium text-text-main">
+                  <span className="text-body font-medium text-text-main">
                     Gandhinagar, Gujarat, India
                   </span>
 
@@ -715,7 +715,7 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <h3 className="text-base font-bold text-text-main">
+                  <h3 className="heading-card font-bold text-text-main">
                     LinkedIn
                   </h3>
 
@@ -723,7 +723,7 @@ export const LandingPage: React.FC = () => {
                     href="https://www.linkedin.com/in/meera-sachchade/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-sm md:text-base font-medium text-primary hover:text-secondary transition-colors break-all"
+                    className="text-body font-medium text-primary hover:text-secondary transition-colors break-all"
                   >
                     linkedin.com/in/meera-sachchade
                   </a>
@@ -741,7 +741,7 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <h3 className="text-base font-bold text-text-main">
+                  <h3 className="heading-card font-bold text-text-main">
                     GitHub
                   </h3>
 
@@ -749,7 +749,7 @@ export const LandingPage: React.FC = () => {
                     href="https://github.com/meerasachchade14-spec"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-sm md:text-base font-medium text-primary hover:text-secondary transition-colors break-all"
+                    className="text-body font-medium text-primary hover:text-secondary transition-colors break-all"
                   >
                     github.com/meerasachchade14-spec
                   </a>
@@ -767,7 +767,7 @@ export const LandingPage: React.FC = () => {
                 Designed & Developed by
               </p>
 
-              <h3 className="mt-2 text-2xl md:text-3xl font-extrabold bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent">
+              <h3 className="mt-2 heading-section md:text-[32px] font-extrabold bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent">
                 Meera Sachchade
               </h3>
 
@@ -800,7 +800,7 @@ export const LandingPage: React.FC = () => {
           </button>
 
           {/* Footer Description */}
-          <p className="text-sm text-text-sub text-center max-w-md leading-relaxed">
+          <p className="text-body text-text-sub text-center max-w-md leading-relaxed">
             Promoting awareness and encouraging safer, more respectful
             digital communication through AI-based content analysis.
           </p>

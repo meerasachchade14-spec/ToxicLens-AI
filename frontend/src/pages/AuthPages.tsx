@@ -181,7 +181,7 @@ export const AuthPages: React.FC = () => {
       {/* Back to Home Button */}
       <button
         onClick={() => setView("landing")}
-        className="absolute top-6 left-6 flex items-center gap-2 text-xs font-semibold text-text-sub hover:text-primary transition-colors border border-glass bg-surface-glass py-2 px-3.5 rounded-xl cursor-pointer"
+        className="absolute top-6 left-6 flex items-center gap-2 text-nav font-semibold text-text-sub hover:text-primary transition-colors border border-glass bg-surface-glass py-2 px-3.5 rounded-xl cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" /> Back to Home
       </button>
@@ -198,10 +198,10 @@ export const AuthPages: React.FC = () => {
 
             {currentView === "login" && (
               <>
-                <h2 className="text-2xl font-bold text-text-main">
+                <h2 className="heading-section font-bold text-text-main">
                   Welcome Back
                 </h2>
-                <p className="text-xs text-text-sub">
+                <p className="text-body text-text-sub">
                   Enter credentials to log in to ToxicLens console
                 </p>
               </>
@@ -209,10 +209,10 @@ export const AuthPages: React.FC = () => {
 
             {currentView === "register" && (
               <>
-                <h2 className="text-2xl font-bold text-text-main">
+                <h2 className="heading-section font-bold text-text-main">
                   Create Account
                 </h2>
-                <p className="text-xs text-text-sub">
+                <p className="text-body text-text-sub">
                   Deploy your threat moderation dashboard instantly
                 </p>
               </>
@@ -220,10 +220,10 @@ export const AuthPages: React.FC = () => {
 
             {currentView === "forgot-password" && (
               <>
-                <h2 className="text-2xl font-bold text-text-main">
+                <h2 className="heading-section font-bold text-text-main">
                   Forgot Password?
                 </h2>
-                <p className="text-xs text-text-sub">
+                <p className="text-body text-text-sub">
                   We will send a 6-digit OTP code to verify identity
                 </p>
               </>
@@ -231,10 +231,10 @@ export const AuthPages: React.FC = () => {
 
             {currentView === "otp" && (
               <>
-                <h2 className="text-2xl font-bold text-text-main">
+                <h2 className="heading-section font-bold text-text-main">
                   OTP Verification
                 </h2>
-                <p className="text-xs text-text-sub">
+                <p className="text-body text-text-sub">
                   A security code has been dispatched to your email
                 </p>
               </>
@@ -242,10 +242,10 @@ export const AuthPages: React.FC = () => {
 
             {currentView === "email-verify" && (
               <>
-                <h2 className="text-2xl font-bold text-text-main">
+                <h2 className="heading-section font-bold text-text-main">
                   Email Verified
                 </h2>
-                <p className="text-xs text-text-sub">
+                <p className="text-body text-text-sub">
                   Secure credentials established. Proceed to dashboard.
                 </p>
               </>
@@ -253,10 +253,10 @@ export const AuthPages: React.FC = () => {
 
             {currentView === "reset-password" && (
               <>
-                <h2 className="text-2xl font-bold text-text-main">
+                <h2 className="heading-section font-bold text-text-main">
                   Reset Password
                 </h2>
-                <p className="text-xs text-text-sub">
+                <p className="text-body text-text-sub">
                   Create a new secure passphrase for account recovery
                 </p>
               </>
@@ -266,7 +266,7 @@ export const AuthPages: React.FC = () => {
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
             {currentView === "register" && (
               <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-text-sub">
+                <label className="text-label font-bold uppercase tracking-wider text-text-sub">
                   Full Name
                 </label>
                 <div className="relative">
@@ -276,7 +276,7 @@ export const AuthPages: React.FC = () => {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Enter your name"
-                    className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-sm"
+                    className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-body"
                   />
                 </div>
               </div>
@@ -286,7 +286,7 @@ export const AuthPages: React.FC = () => {
               currentView === "register" ||
               currentView === "forgot-password") && (
               <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-text-sub">
+                <label className="text-label font-bold uppercase tracking-wider text-text-sub">
                   Email Address
                 </label>
                 <div className="relative">
@@ -296,7 +296,7 @@ export const AuthPages: React.FC = () => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-sm"
+                    className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-body"
                   />
                 </div>
               </div>
@@ -305,7 +305,7 @@ export const AuthPages: React.FC = () => {
             {(currentView === "login" || currentView === "register") && (
               <div className="flex flex-col gap-1.5">
                 <div className="flex justify-between items-center">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-text-sub">
+                  <label className="text-label font-bold uppercase tracking-wider text-text-sub">
                     Password
                   </label>
 
@@ -313,7 +313,7 @@ export const AuthPages: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setView("forgot-password")}
-                      className="text-[11px] font-semibold text-primary hover:underline"
+                      className="text-sm font-semibold text-primary hover:underline"
                     >
                       Forgot?
                     </button>
@@ -327,7 +327,7 @@ export const AuthPages: React.FC = () => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-sm"
+                    className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-body"
                   />
                 </div>
               </div>
@@ -335,7 +335,7 @@ export const AuthPages: React.FC = () => {
 
             {currentView === "otp" && (
               <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-text-sub">
+                <label className="text-label font-bold uppercase tracking-wider text-text-sub">
                   Verification Code
                 </label>
                 <div className="relative">
@@ -348,11 +348,11 @@ export const AuthPages: React.FC = () => {
                       setOtp(e.target.value.replace(/\D/g, ""))
                     }
                     placeholder="123456"
-                    className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-sm tracking-[0.5em] text-center font-mono font-bold"
+                    className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-body tracking-[0.5em] text-center font-mono font-bold"
                   />
                 </div>
 
-                <span className="text-[10px] text-text-sub text-right">
+                <span className="text-label text-text-sub text-right">
                   Didn't receive code?{" "}
                   <button
                     type="button"
@@ -369,7 +369,7 @@ export const AuthPages: React.FC = () => {
             {currentView === "reset-password" && (
               <>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-text-sub">
+                  <label className="text-label font-bold uppercase tracking-wider text-text-sub">
                     New Password
                   </label>
                   <div className="relative">
@@ -379,13 +379,13 @@ export const AuthPages: React.FC = () => {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter new password"
-                      className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-sm"
+                      className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-body"
                     />
                   </div>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-text-sub">
+                  <label className="text-label font-bold uppercase tracking-wider text-text-sub">
                     Confirm Password
                   </label>
                   <div className="relative">
@@ -395,7 +395,7 @@ export const AuthPages: React.FC = () => {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Confirm new password"
-                      className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-sm"
+                      className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-body"
                     />
                   </div>
                 </div>
@@ -403,12 +403,12 @@ export const AuthPages: React.FC = () => {
             )}
 
             {currentView === "register" && (
-              <label className="flex items-start gap-2.5 text-xs text-text-sub cursor-pointer mt-1">
+              <label className="flex items-start gap-2.5 text-sm text-text-sub cursor-pointer mt-1">
                 <input
                   type="checkbox"
                   checked={agreeTerms}
                   onChange={(e) => setAgreeTerms(e.target.checked)}
-                  className="mt-0.5 rounded border-glass accent-primary"
+                  className="mt-1 rounded border-glass accent-primary"
                 />
                 <span>
                   I agree to the{" "}
@@ -428,7 +428,7 @@ export const AuthPages: React.FC = () => {
                 <div className="w-16 h-16 rounded-full bg-success/15 border border-success/35 flex items-center justify-center">
                   <Shield className="w-8 h-8 text-success" />
                 </div>
-                <p className="text-xs text-text-sub max-w-[280px]">
+                <p className="text-body text-text-sub max-w-sm">
                   Your email has been securely verified by the ToxicLens
                   network keys.
                 </p>
@@ -438,7 +438,7 @@ export const AuthPages: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-sm font-semibold text-white hover:opacity-90 shadow-md shadow-primary/20 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
+              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-body font-semibold text-white hover:opacity-90 shadow-md shadow-primary/20 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {currentView === "login" && (
                 <>
@@ -474,7 +474,7 @@ export const AuthPages: React.FC = () => {
           </form>
 
           {/* Bottom redirection links */}
-          <div className="mt-6 pt-6 border-t border-glass text-center text-xs flex justify-between items-center text-text-sub">
+          <div className="mt-6 pt-6 border-t border-glass text-center text-nav flex justify-between items-center text-text-sub">
             {currentView === "login" && (
               <>
                 <span>New to ToxicLens?</span>

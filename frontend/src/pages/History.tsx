@@ -83,23 +83,23 @@ export const HistoryPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div className="text-left">
-          <h1 className="text-2xl md:text-3xl font-extrabold text-text-main flex items-center gap-2.5">
-            <History className="w-6 h-6 text-primary" /> Detection History
+          <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
+            <History className="w-7 h-7 text-primary" /> Detection History
           </h1>
-          <p className="text-xs text-text-sub mt-1">Review, search, and audit past NLP text scans and OCR visual classification logs.</p>
+          <p className="text-body text-text-sub mt-1">Review, search, and audit past NLP text scans and OCR visual classification logs.</p>
         </div>
 
         {/* Action Controls */}
         <div className="flex gap-2">
           <button
             onClick={handleExportCSV}
-            className="flex items-center gap-1.5 py-2.5 px-4 rounded-xl border border-glass bg-surface-glass text-xs font-semibold text-text-main hover:border-primary/25 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 py-2.5 px-4 rounded-xl border border-glass bg-surface-glass text-nav font-semibold text-text-main hover:border-primary/25 transition-all cursor-pointer"
           >
             <Download className="w-4 h-4 text-primary" /> Export CSV
           </button>
           <button
             onClick={clearHistory}
-            className="flex items-center gap-1.5 py-2.5 px-4 rounded-xl border border-danger/25 bg-danger/5 text-xs font-semibold text-danger hover:bg-danger/10 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 py-2.5 px-4 rounded-xl border border-danger/25 bg-danger/5 text-nav font-semibold text-danger hover:bg-danger/10 transition-all cursor-pointer"
           >
             <Trash2 className="w-4 h-4" /> Purge Logs
           </button>
@@ -119,14 +119,14 @@ export const HistoryPage: React.FC = () => {
               setCurrentPage(1);
             }}
             placeholder="Search by text content or ID..."
-            className="w-full glass-input py-2 pl-10 pr-4 rounded-xl text-xs"
+            className="w-full glass-input py-2.5 pl-10 pr-4 rounded-xl text-body"
           />
         </div>
 
         {/* Dropdown filters */}
         <div className="flex flex-wrap gap-3.5 items-center">
-          <div className="flex items-center gap-2 text-xs">
-            <Filter className="w-3.5 h-3.5 text-text-sub" />
+          <div className="flex items-center gap-2 text-sm">
+            <Filter className="w-4 h-4 text-text-sub" />
             <span className="text-text-sub font-semibold">Severity:</span>
             <select
               value={filterSeverity}
@@ -134,7 +134,7 @@ export const HistoryPage: React.FC = () => {
                 setFilterSeverity(e.target.value);
                 setCurrentPage(1);
               }}
-              className="glass-input p-1.5 px-3 rounded-lg text-xs font-medium focus:outline-none"
+              className="glass-input p-2 px-3 rounded-lg text-nav font-medium focus:outline-none"
             >
               <option value="All">All Severities</option>
               <option value="Low">Low</option>
@@ -144,7 +144,7 @@ export const HistoryPage: React.FC = () => {
             </select>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-sm">
             <span className="text-text-sub font-semibold">Category:</span>
             <select
               value={filterCategory}
@@ -152,7 +152,7 @@ export const HistoryPage: React.FC = () => {
                 setFilterCategory(e.target.value);
                 setCurrentPage(1);
               }}
-              className="glass-input p-1.5 px-3 rounded-lg text-xs font-medium focus:outline-none"
+              className="glass-input p-2 px-3 rounded-lg text-nav font-medium focus:outline-none"
             >
               <option value="All">All Categories</option>
               <option value="Safe">Safe</option>
@@ -164,7 +164,7 @@ export const HistoryPage: React.FC = () => {
             </select>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-sm">
             <span className="text-text-sub font-semibold">Language:</span>
             <select
               value={filterLanguage}
@@ -172,7 +172,7 @@ export const HistoryPage: React.FC = () => {
                 setFilterLanguage(e.target.value);
                 setCurrentPage(1);
               }}
-              className="glass-input p-1.5 px-3 rounded-lg text-xs font-medium focus:outline-none"
+              className="glass-input p-2 px-3 rounded-lg text-nav font-medium focus:outline-none"
             >
               <option value="All">All Languages</option>
               <option value="English">English</option>
@@ -188,7 +188,7 @@ export const HistoryPage: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-glass bg-slate-900/40 light:bg-slate-50/40 text-[10px] font-bold uppercase tracking-wider text-text-sub">
+              <tr className="border-b border-glass bg-slate-900/40 light:bg-slate-50/40 text-label font-bold uppercase tracking-wider text-text-sub">
                 <th className="py-4 px-6">Scan ID</th>
                 <th className="py-4 px-6">Timestamp</th>
                 <th className="py-4 px-6">Content Preview</th>
@@ -200,23 +200,23 @@ export const HistoryPage: React.FC = () => {
                 <th className="py-4 px-6 text-center">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-glass text-xs font-medium">
+            <tbody className="divide-y divide-glass text-body font-medium">
               {paginatedHistory.map((row) => (
                 <tr key={row.id} className="hover:bg-slate-900/10 light:hover:bg-slate-50/10 transition-colors">
                   <td className="py-4 px-6 font-mono font-bold text-text-main">{row.id}</td>
                   <td className="py-4 px-6 text-text-sub whitespace-nowrap">{row.timestamp}</td>
-                  <td className="py-4 px-6 text-text-main truncate max-w-[200px]" title={row.content}>
+                  <td className="py-4 px-6 text-text-main truncate max-w-[220px]" title={row.content}>
                     {row.content}
                   </td>
                   <td className="py-4 px-6">
-                    <span className="text-[9px] uppercase font-bold text-text-sub font-mono">
+                    <span className="text-label uppercase font-bold text-text-sub font-mono">
                       {row.type}
                     </span>
                   </td>
                   <td className="py-4 px-6 text-text-sub">{row.language}</td>
                   <td className="py-4 px-6">
                     <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[9px] font-bold
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-label font-bold whitespace-nowrap
                         ${row.isBullying 
                           ? "bg-danger/10 border-danger/20 text-danger" 
                           : "bg-success/10 border-success/20 text-success"
@@ -227,7 +227,7 @@ export const HistoryPage: React.FC = () => {
                     </span>
                   </td>
                   <td className="py-4 px-6">
-                    <span className={`px-2 py-0.5 rounded-md border text-[9px] font-bold uppercase ${severityColors[row.severity]}`}>
+                    <span className={`px-2.5 py-0.5 rounded-md border text-label font-bold uppercase ${severityColors[row.severity]}`}>
                       {row.severity}
                     </span>
                   </td>
@@ -236,17 +236,17 @@ export const HistoryPage: React.FC = () => {
                     <div className="flex items-center justify-center gap-2">
                       <button
                         onClick={() => setSelectedScan(row)}
-                        className="p-1.5 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-primary transition-colors cursor-pointer"
+                        className="p-2 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-primary transition-colors cursor-pointer"
                         title="View Details"
                       >
-                        <Eye className="w-3.5 h-3.5" />
+                        <Eye className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => deleteHistoryRecord(row.id)}
-                        className="p-1.5 rounded-lg border border-danger/15 bg-danger/5 hover:bg-danger/15 text-danger transition-colors cursor-pointer"
+                        className="p-2 rounded-lg border border-danger/15 bg-danger/5 hover:bg-danger/15 text-danger transition-colors cursor-pointer"
                         title="Delete Record"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </td>
@@ -266,7 +266,7 @@ export const HistoryPage: React.FC = () => {
 
         {/* Table Pagination footer */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-glass px-6 py-4 text-xs font-semibold text-text-sub bg-slate-900/10 light:bg-slate-50/10">
+          <div className="flex items-center justify-between border-t border-glass px-6 py-4 text-sm font-semibold text-text-sub bg-slate-900/10 light:bg-slate-50/10">
             <span>
               Showing <span className="text-text-main font-bold">{startIndex + 1}</span> to{" "}
               <span className="text-text-main font-bold">
@@ -313,15 +313,15 @@ export const HistoryPage: React.FC = () => {
                   <FileText className="w-4.5 h-4.5 text-white" />
                 </div>
                 <div className="flex flex-col text-left">
-                  <h3 className="text-sm font-bold text-text-main">Audit Scan Report</h3>
-                  <span className="text-[10px] text-text-sub font-mono font-medium">{selectedScan.id} | {selectedScan.timestamp}</span>
+                  <h3 className="heading-card font-bold text-text-main">Audit Scan Report</h3>
+                  <span className="text-label text-text-sub font-mono font-medium">{selectedScan.id} | {selectedScan.timestamp}</span>
                 </div>
               </div>
 
               {/* Text Content */}
               <div className="flex flex-col gap-1.5">
-                <span className="text-[10px] font-bold text-text-sub uppercase tracking-wider">Scanned content:</span>
-                <div className="p-3.5 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/30 text-xs font-mono text-text-main max-h-36 overflow-y-auto leading-relaxed select-all">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider">Scanned content:</span>
+                <div className="p-3.5 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/30 text-body font-mono text-text-main max-h-36 overflow-y-auto leading-relaxed select-all">
                   "{selectedScan.content}"
                 </div>
               </div>
@@ -329,21 +329,21 @@ export const HistoryPage: React.FC = () => {
               {/* Model Scores Grid */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="p-3 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20 text-center">
-                  <span className="text-[9px] text-text-sub font-bold block uppercase tracking-wider">Toxicity</span>
-                  <span className="text-lg font-black text-text-main font-mono">{selectedScan.toxicityScore}%</span>
+                  <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Toxicity</span>
+                  <span className="text-2xl font-black text-text-main font-mono">{selectedScan.toxicityScore}%</span>
                 </div>
                 <div className="p-3 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20 text-center">
-                  <span className="text-[9px] text-text-sub font-bold block uppercase tracking-wider">Confidence</span>
-                  <span className="text-lg font-black text-text-main font-mono">{selectedScan.confidence}%</span>
+                  <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Confidence</span>
+                  <span className="text-2xl font-black text-text-main font-mono">{selectedScan.confidence}%</span>
                 </div>
                 <div className="p-3 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20 text-center">
-                  <span className="text-[9px] text-text-sub font-bold block uppercase tracking-wider">Severity</span>
-                  <span className="text-xs font-extrabold text-danger block mt-1 uppercase truncate">{selectedScan.severity}</span>
+                  <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Severity</span>
+                  <span className="text-body font-extrabold text-danger block mt-1 uppercase truncate">{selectedScan.severity}</span>
                 </div>
               </div>
 
               {/* Metrics lists */}
-              <div className="flex flex-col gap-3 text-xs border-b border-glass pb-3">
+              <div className="flex flex-col gap-3 text-body border-b border-glass pb-3">
                 <div className="flex justify-between">
                   <span className="text-text-sub font-semibold">Classification Type:</span>
                   <span className="text-text-main font-bold font-mono uppercase">{selectedScan.type}</span>
@@ -359,15 +359,15 @@ export const HistoryPage: React.FC = () => {
                 <div className="flex justify-between">
                   <span className="text-text-sub font-semibold">Emotion Signature:</span>
                   <span className="text-text-main font-bold inline-flex items-center gap-1">
-                    <Smile className="w-3.5 h-3.5 text-accent" /> {selectedScan.emotion}
+                    <Smile className="w-4 h-4 text-accent" /> {selectedScan.emotion}
                   </span>
                 </div>
               </div>
 
               {/* Explainable AI */}
-              <div className="p-3.5 rounded-xl border border-glass bg-slate-900/35 light:bg-slate-50/35 text-[11px] leading-relaxed text-text-sub">
-                <span className="font-bold text-text-main flex items-center gap-1 mb-1">
-                  <Brain className="w-3.5 h-3.5 text-primary" /> AI Classification Logic
+              <div className="p-3.5 rounded-xl border border-glass bg-slate-900/35 light:bg-slate-50/35 text-body leading-relaxed text-text-sub">
+                <span className="font-bold text-text-main flex items-center gap-1.5 mb-1">
+                  <Brain className="w-4 h-4 text-primary" /> AI Classification Logic
                 </span>
                 {selectedScan.explanation}
               </div>
@@ -376,7 +376,7 @@ export const HistoryPage: React.FC = () => {
               {selectedScan.isBullying && selectedScan.safeRewrite && (
                 <div className="p-3.5 rounded-xl border border-success/25 bg-success/5 flex flex-col gap-2 relative">
                   <div className="flex justify-between items-center">
-                    <span className="text-[10px] font-bold text-success uppercase tracking-wider flex items-center gap-1">
+                    <span className="text-label font-bold text-success uppercase tracking-wider flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5" /> AI Safe Suggestion
                     </span>
                     <button
@@ -386,7 +386,7 @@ export const HistoryPage: React.FC = () => {
                       <Copy className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <p className="text-xs text-text-main font-medium italic">
+                  <p className="text-body text-text-main font-medium italic">
                     "{selectedScan.safeRewrite}"
                   </p>
                 </div>
@@ -396,7 +396,7 @@ export const HistoryPage: React.FC = () => {
               <div className="flex justify-end gap-2 border-t border-glass pt-4">
                 <button
                   onClick={() => setSelectedScan(null)}
-                  className="px-5 py-2.5 rounded-xl border border-glass bg-surface-glass text-xs font-bold text-text-main hover:border-primary/25 transition-all cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/25 transition-all cursor-pointer"
                 >
                   Dismiss
                 </button>
@@ -405,9 +405,9 @@ export const HistoryPage: React.FC = () => {
                     showToast("PDF report downloaded.", "success");
                     setSelectedScan(null);
                   }}
-                  className="flex items-center gap-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-xs font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer"
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" /> Download Report
+                  <Download className="w-4 h-4" /> Download Report
                 </button>
               </div>
             </GlassCard>

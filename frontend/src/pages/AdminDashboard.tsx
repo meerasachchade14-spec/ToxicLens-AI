@@ -61,10 +61,10 @@ export const AdminDashboard: React.FC = () => {
     <div className="flex-1 p-8 overflow-y-auto max-h-screen">
       {/* Header */}
       <div className="text-left mb-8">
-        <h1 className="text-2xl md:text-3xl font-extrabold text-text-main flex items-center gap-2.5">
-          <ShieldAlert className="w-6.5 h-6.5 text-danger" /> Admin Control Panel
+        <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
+          <ShieldAlert className="w-7 h-7 text-danger" /> Admin Control Panel
         </h1>
-        <p className="text-xs text-text-sub mt-1">
+        <p className="text-body text-text-sub mt-1">
           Root security dashboard. Manage pipeline telemetry load, investigate flagged platform interactions, and check high-risk user parameters.
         </p>
       </div>
@@ -76,12 +76,12 @@ export const AdminDashboard: React.FC = () => {
             <Server className="w-5.5 h-5.5" />
           </div>
           <div className="flex-1 min-w-0">
-            <span className="text-[10px] text-text-sub font-bold block uppercase tracking-wider">Transformer Model Load</span>
+            <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Transformer Model Load</span>
             <div className="flex items-center gap-3 mt-1.5">
               <div className="flex-1 h-2 bg-white/5 rounded-full overflow-hidden">
                 <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${aiLoad}%` }} />
               </div>
-              <span className="text-xs font-mono font-bold text-text-main">{aiLoad}%</span>
+              <span className="text-body font-mono font-bold text-text-main">{aiLoad}%</span>
             </div>
           </div>
         </GlassCard>
@@ -91,8 +91,8 @@ export const AdminDashboard: React.FC = () => {
             <RefreshCw className="w-5.5 h-5.5" />
           </div>
           <div className="flex-1">
-            <span className="text-[10px] text-text-sub font-bold block uppercase tracking-wider">Classification Latency</span>
-            <span className="text-xl font-black text-text-main font-mono block mt-0.5">{modelLatency} ms</span>
+            <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Classification Latency</span>
+            <span className="text-2xl font-black text-text-main font-mono block mt-0.5">{modelLatency} ms</span>
           </div>
         </GlassCard>
 
@@ -101,8 +101,8 @@ export const AdminDashboard: React.FC = () => {
             <CheckCircle className="w-5.5 h-5.5" />
           </div>
           <div className="flex-1">
-            <span className="text-[10px] text-text-sub font-bold block uppercase tracking-wider">Active Transformer Version</span>
-            <span className="text-xs font-extrabold text-success block mt-1 uppercase">RoBERTa-tl-v4.3</span>
+            <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Active Transformer Version</span>
+            <span className="text-body font-extrabold text-success block mt-1 uppercase">RoBERTa-tl-v4.3</span>
           </div>
         </GlassCard>
       </div>
@@ -111,22 +111,22 @@ export const AdminDashboard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-8">
         {/* Flagged comments review queue */}
         <div className="lg:col-span-8 flex flex-col gap-4">
-          <h3 className="text-sm font-bold text-text-main uppercase tracking-wider text-left">Moderation Review Queue</h3>
+          <h3 className="heading-section font-bold text-text-main text-left">Moderation Review Queue</h3>
           
           <div className="flex flex-col gap-4">
             {flaggedComments.map((comment) => (
               <GlassCard key={comment.id} className="p-5 text-left flex flex-col gap-3 relative">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-nav">
                     <span className="font-bold text-text-main">{comment.user}</span>
                     <span className="text-text-sub">via</span>
                     <span className="text-accent font-semibold">{comment.source}</span>
                   </div>
                   
                   <div className="flex items-center gap-2">
-                    <span className="text-[9px] text-text-sub font-mono font-medium">{comment.time}</span>
+                    <span className="text-label text-text-sub font-mono font-medium">{comment.time}</span>
                     <span
-                      className={`font-bold px-2 py-0.5 rounded text-[8px] uppercase
+                      className={`font-bold px-2.5 py-0.5 rounded text-label uppercase
                         ${comment.severity === "Extreme" ? "bg-danger text-white" : ""}
                         ${comment.severity === "High" ? "bg-danger/10 border border-danger/25 text-danger" : ""}
                         ${comment.severity === "Medium" ? "bg-warning/10 border border-warning/25 text-warning" : ""}
@@ -137,25 +137,25 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="text-xs font-mono text-text-main leading-relaxed select-all">
+                <p className="text-body font-mono text-text-main leading-relaxed select-all">
                   "{comment.content}"
                 </p>
 
-                <div className="flex items-center justify-between border-t border-glass pt-3 mt-1 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass pt-3 mt-1 text-nav">
                   <span className="text-text-sub">AI Flag: <span className="text-danger font-bold">{comment.category}</span></span>
                   
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleResolveFlag(comment.id, "Dismiss")}
-                      className="flex items-center gap-1 py-1.5 px-3 rounded-lg border border-glass bg-surface-glass font-semibold text-text-sub hover:text-text-main hover:bg-slate-900/10 transition-all cursor-pointer"
+                      className="flex items-center gap-1.5 py-2 px-3.5 rounded-lg border border-glass bg-surface-glass font-semibold text-text-sub hover:text-text-main hover:bg-slate-900/10 transition-all cursor-pointer"
                     >
-                      <XCircle className="w-3.5 h-3.5 text-text-sub" /> Dismiss Flag
+                      <XCircle className="w-4 h-4 text-text-sub" /> Dismiss Flag
                     </button>
                     <button
                       onClick={() => handleResolveFlag(comment.id, "Confirm")}
-                      className="flex items-center gap-1 py-1.5 px-3 rounded-lg bg-danger/10 border border-danger/20 font-bold text-danger hover:bg-danger/20 transition-all cursor-pointer"
+                      className="flex items-center gap-1.5 py-2 px-3.5 rounded-lg bg-danger/10 border border-danger/20 font-bold text-danger hover:bg-danger/20 transition-all cursor-pointer"
                     >
-                      <CheckCircle className="w-3.5 h-3.5" /> Confirm Abuse
+                      <CheckCircle className="w-4 h-4" /> Confirm Abuse
                     </button>
                   </div>
                 </div>
@@ -163,7 +163,7 @@ export const AdminDashboard: React.FC = () => {
             ))}
 
             {flaggedComments.length === 0 && (
-              <GlassCard className="p-12 text-center text-text-sub flex flex-col items-center gap-3">
+              <GlassCard className="p-12 text-center text-body text-text-sub flex flex-col items-center gap-3">
                 <CheckCircle className="w-8 h-8 text-success" />
                 <span>Excellent! The admin moderation review queue is currently empty.</span>
               </GlassCard>
@@ -175,15 +175,15 @@ export const AdminDashboard: React.FC = () => {
         <div className="lg:col-span-4 flex flex-col gap-6">
           {/* Watchlist */}
           <GlassCard className="p-6 text-left flex flex-col gap-4">
-            <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">High Risk Watchlist</h3>
+            <h3 className="heading-card font-bold text-text-main">High Risk Watchlist</h3>
             <div className="flex flex-col gap-3">
               {highRiskUsers.map((u, i) => (
-                <div key={i} className="flex justify-between items-center text-xs p-3 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
+                <div key={i} className="flex justify-between items-center text-body p-3 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
                   <div className="flex flex-col">
                     <span className="font-bold text-text-main">{u.name}</span>
-                    <span className="text-[10px] text-text-sub font-semibold">{u.severity} Severity Index</span>
+                    <span className="text-label text-text-sub font-semibold">{u.severity} Severity Index</span>
                   </div>
-                  <span className="font-mono font-bold text-danger bg-danger/10 border border-danger/20 py-1 px-2.5 rounded-lg">
+                  <span className="font-mono font-bold text-danger text-sm bg-danger/10 border border-danger/20 py-1 px-2.5 rounded-lg">
                     {u.count} flags
                   </span>
                 </div>
@@ -192,17 +192,17 @@ export const AdminDashboard: React.FC = () => {
           </GlassCard>
 
           {/* Audit Logs */}
-          <GlassCard className="p-6 text-left flex flex-col gap-4 max-h-[360px] overflow-hidden">
-            <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Audit Security Logs</h3>
+          <GlassCard className="p-6 text-left flex flex-col gap-4 max-h-[420px] overflow-hidden">
+            <h3 className="heading-card font-bold text-text-main">Audit Security Logs</h3>
             <div className="flex flex-col gap-3.5 overflow-y-auto pr-1">
               {adminLogs.map((log) => (
                 <div key={log.id} className="text-left flex flex-col gap-0.5 border-b border-glass pb-2.5 last:border-b-0">
-                  <div className="flex justify-between items-center text-[10px]">
+                  <div className="flex justify-between items-center text-sm">
                     <span className="font-bold text-text-main">{log.action}</span>
                     <span className="font-mono text-text-sub">{log.timestamp}</span>
                   </div>
-                  <div className="flex justify-between items-center text-[9px] text-text-sub font-medium mt-0.5">
-                    <span className="truncate max-w-[140px]">By: {log.user}</span>
+                  <div className="flex justify-between items-center text-label text-text-sub font-medium mt-0.5">
+                    <span className="truncate max-w-[160px]">By: {log.user}</span>
                     <span className="font-mono text-accent">IP: {log.ip}</span>
                   </div>
                 </div>

@@ -44,7 +44,7 @@ export const Sidebar: React.FC = () => {
           <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-primary to-secondary flex items-center justify-center shadow-md">
             <ShieldAlert className="w-4.5 h-4.5 text-white" />
           </div>
-          <span className="text-base font-extrabold tracking-tight text-text-main">
+          <span className="heading-card font-extrabold tracking-tight text-text-main">
             ToxicLens <span className="text-primary font-bold">AI</span>
           </span>
         </div>
@@ -57,8 +57,8 @@ export const Sidebar: React.FC = () => {
             className="w-10 h-10 rounded-xl border border-glass object-cover shadow-sm"
           />
           <div className="flex flex-col min-w-0">
-            <span className="text-xs font-bold text-text-main truncate">{user.name}</span>
-            <span className="text-[10px] text-text-sub font-semibold inline-flex items-center gap-1">
+            <span className="text-body font-bold text-text-main truncate">{user.name}</span>
+            <span className="text-label text-text-sub font-semibold inline-flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
               {user.role}
             </span>
@@ -74,7 +74,7 @@ export const Sidebar: React.FC = () => {
                 key={item.view}
                 onClick={() => setView(item.view)}
                 className={`
-                  flex items-center gap-3 py-3 px-4 rounded-xl text-xs font-semibold transition-all text-left cursor-pointer
+                  flex items-center gap-3 py-3 px-4 rounded-xl text-nav font-semibold transition-all text-left cursor-pointer
                   ${isActive
                     ? "bg-primary/10 border border-primary/20 text-primary"
                     : "text-text-sub hover:bg-slate-900/20 light:hover:bg-slate-50/20 border border-transparent hover:text-text-main"
@@ -93,7 +93,7 @@ export const Sidebar: React.FC = () => {
       <div className="p-4 border-t border-glass flex flex-col gap-4">
         {/* Quota ring display */}
         <div className="p-3.5 rounded-xl border border-glass bg-slate-900/40 light:bg-slate-50/40 flex items-center gap-3">
-          <div className="relative w-11 h-11 flex items-center justify-center flex-shrink-0">
+          <div className="relative w-12 h-12 flex items-center justify-center flex-shrink-0">
             <svg className="w-full h-full transform -rotate-90" viewBox="0 0 44 44">
               <circle cx="22" cy="22" r="18" fill="transparent" stroke="var(--border-color)" strokeWidth="3.5" />
               <circle
@@ -109,13 +109,13 @@ export const Sidebar: React.FC = () => {
                 className="transition-all duration-500"
               />
             </svg>
-            <span className="absolute text-[9px] font-extrabold text-text-main font-mono">{quotaPercentage}%</span>
+            <span className="absolute text-label font-extrabold text-text-main font-mono">{quotaPercentage}%</span>
           </div>
           <div className="flex flex-col min-w-0">
-            <span className="text-[10px] font-bold text-text-main inline-flex items-center gap-1">
-              Quota Usage <Sparkles className="w-2.5 h-2.5 text-accent" />
+            <span className="text-label font-bold text-text-main inline-flex items-center gap-1">
+              Quota Usage <Sparkles className="w-3 h-3 text-accent" />
             </span>
-            <span className="text-[9px] text-text-sub font-mono font-medium truncate">
+            <span className="text-label text-text-sub font-mono font-medium truncate">
               {quotaUsed} / {quotaLimit} scans
             </span>
           </div>
@@ -126,7 +126,7 @@ export const Sidebar: React.FC = () => {
           {/* Theme switcher */}
           <button
             onClick={toggleTheme}
-            className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-glass bg-surface-glass text-[10px] font-bold text-text-main hover:text-primary transition-colors cursor-pointer"
+            className="flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-glass bg-surface-glass text-nav font-bold text-text-main hover:text-primary transition-colors cursor-pointer"
           >
             {theme === "dark" ? (
               <>

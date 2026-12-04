@@ -80,10 +80,10 @@ export const OcrDetection: React.FC = () => {
     <div className="flex-1 p-8 overflow-y-auto max-h-screen">
       {/* Header */}
       <div className="text-left mb-8">
-        <h1 className="text-2xl md:text-3xl font-extrabold text-text-main flex items-center gap-2.5">
-          <Scan className="w-6 h-6 text-primary" /> OCR Screenshot Detection Page
+        <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
+          <Scan className="w-7 h-7 text-primary" /> OCR Screenshot Detection Page
         </h1>
-        <p className="text-xs text-text-sub mt-1">
+        <p className="text-body text-text-sub mt-1">
           Upload screenshots from Discord, Twitter, Instagram, or email. Extract written assets using AI vision models and analyze for abuse.
         </p>
       </div>
@@ -104,19 +104,19 @@ export const OcrDetection: React.FC = () => {
                   className="w-40 h-40 object-cover rounded-2xl border border-glass shadow-md"
                 />
                 <div className="flex flex-col items-center gap-1">
-                  <span className="text-xs font-bold text-text-main flex items-center gap-1">
+                  <span className="text-body font-bold text-text-main flex items-center gap-1">
                     <Image className="w-4 h-4 text-primary" /> {imageName}
                   </span>
-                  <span className="text-[10px] text-text-sub font-semibold font-mono">Image dimension: 1080 x 1080px</span>
+                  <span className="text-label text-text-sub font-semibold font-mono">Image dimension: 1080 x 1080px</span>
                 </div>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     handleClear();
                   }}
-                  className="mt-2 flex items-center gap-1 px-3 py-1.5 rounded-lg border border-danger/25 bg-danger/5 hover:bg-danger/10 text-[10px] font-bold text-danger transition-colors cursor-pointer"
+                  className="mt-2 flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-danger/25 bg-danger/5 hover:bg-danger/10 text-nav font-bold text-danger transition-colors cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" /> Remove Image
+                  <Trash2 className="w-4 h-4" /> Remove Image
                 </button>
               </div>
             ) : (
@@ -125,12 +125,12 @@ export const OcrDetection: React.FC = () => {
                   <Upload className="w-6 h-6" />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <h3 className="text-sm font-bold text-text-main">Drag and Drop Screenshot Here</h3>
-                  <p className="text-xs text-text-sub max-w-[240px]">
+                  <h3 className="heading-card font-bold text-text-main">Drag and Drop Screenshot Here</h3>
+                  <p className="text-body text-text-sub max-w-xs">
                     Supports PNG, JPG, or JPEG file extensions. Max size limit: 5MB.
                   </p>
                 </div>
-                <button className="px-4 py-2 rounded-xl bg-surface-glass border border-glass text-xs font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">
+                <button className="px-4 py-2 rounded-xl bg-surface-glass border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">
                   Browse Files
                 </button>
               </div>
@@ -141,8 +141,8 @@ export const OcrDetection: React.FC = () => {
               <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center gap-4 p-6">
                 <RefreshCw className="w-10 h-10 text-primary animate-spin" />
                 <div className="flex flex-col items-center gap-1.5 text-center">
-                  <span className="text-xs font-bold text-text-main uppercase tracking-widest animate-pulse">Running AI Vision Pipeline</span>
-                  <span className="text-[10px] text-accent font-semibold font-mono">{scanStep}</span>
+                  <span className="text-body font-bold text-text-main uppercase tracking-widest animate-pulse">Running AI Vision Pipeline</span>
+                  <span className="text-sm text-accent font-semibold font-mono">{scanStep}</span>
                 </div>
                 <div className="w-48 h-1.5 bg-white/5 rounded-full overflow-hidden border border-white/5">
                   <div className="h-full bg-primary rounded-full animate-[shimmer_2s_infinite] w-2/3" />
@@ -153,7 +153,7 @@ export const OcrDetection: React.FC = () => {
 
           {/* Sample Presets card */}
           <GlassCard className="p-6 text-left flex flex-col gap-4">
-            <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Test Sample Screenshots</h3>
+            <h3 className="heading-card font-bold text-text-main">Test Sample Screenshots</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {ocrPresets.map((preset, index) => (
                 <button
@@ -163,8 +163,8 @@ export const OcrDetection: React.FC = () => {
                 >
                   <img src={preset.imageUrl} alt={preset.name} className="w-full h-20 object-cover rounded-lg border border-glass" />
                   <div className="flex flex-col min-w-0">
-                    <span className="text-[10px] font-bold text-text-main truncate group-hover:text-primary transition-colors">{preset.label}</span>
-                    <span className="text-[8px] text-text-sub font-mono">{preset.name}</span>
+                    <span className="text-sm font-bold text-text-main truncate group-hover:text-primary transition-colors">{preset.label}</span>
+                    <span className="text-label text-text-sub font-mono truncate">{preset.name}</span>
                   </div>
                 </button>
               ))}
@@ -179,8 +179,8 @@ export const OcrDetection: React.FC = () => {
               <div className="w-16 h-16 rounded-full border border-dashed border-glass flex items-center justify-center text-text-sub">
                 <Scan className="w-8 h-8 opacity-40" />
               </div>
-              <h3 className="text-sm font-bold text-text-main">No Image Loaded</h3>
-              <p className="text-xs text-text-sub max-w-[260px] leading-relaxed">
+              <h3 className="heading-card font-bold text-text-main">No Image Loaded</h3>
+              <p className="text-body text-text-sub max-w-xs leading-relaxed">
                 Drag a file or click one of the test sample screenshots to trigger OCR extracting processes.
               </p>
             </GlassCard>
@@ -190,15 +190,15 @@ export const OcrDetection: React.FC = () => {
             <div className="flex flex-col gap-6 animate-[scaleIn_0.3s_cubic-bezier(0.16,1,0.3,1)]">
               {/* Extracted Text */}
               <GlassCard className="p-6 text-left flex flex-col gap-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-xs font-bold text-text-main uppercase tracking-wider flex items-center gap-1.5">
-                    <Eye className="w-4 h-4 text-primary" /> Extracted Text (OCR output)
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <span className="heading-card font-bold text-text-main flex items-center gap-1.5">
+                    <Eye className="w-5 h-5 text-primary" /> Extracted Text (OCR output)
                   </span>
-                  <span className="text-[9px] bg-primary/10 border border-primary/20 text-primary px-2 py-0.5 rounded-full font-bold font-mono">
+                  <span className="text-label bg-primary/10 border border-primary/20 text-primary px-2.5 py-0.5 rounded-full font-bold font-mono">
                     OCR Conf: {result.ocrConfidence}%
                   </span>
                 </div>
-                <div className="p-3.5 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/30 text-xs font-medium font-mono text-text-main leading-relaxed select-all">
+                <div className="p-3.5 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/30 text-body font-medium font-mono text-text-main leading-relaxed select-all">
                   "{result.content}"
                 </div>
               </GlassCard>
@@ -209,35 +209,35 @@ export const OcrDetection: React.FC = () => {
                 glowColor={result.isBullying ? "danger" : "success"}
                 className="p-6 flex flex-col gap-5 text-left"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-text-main uppercase tracking-wider">Transformer Outcome</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="heading-card font-bold text-text-main">Transformer Outcome</span>
                   {result.isBullying ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-danger/25 bg-danger/10 text-xs font-bold text-danger">
-                      <AlertTriangle className="w-3.5 h-3.5" /> Cyberbullying
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-danger/25 bg-danger/10 text-sm font-bold text-danger">
+                      <AlertTriangle className="w-4 h-4" /> Cyberbullying
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-success/25 bg-success/10 text-xs font-bold text-success">
-                      <CheckCircle className="w-3.5 h-3.5" /> Safe Content
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-success/25 bg-success/10 text-sm font-bold text-success">
+                      <CheckCircle className="w-4 h-4" /> Safe Content
                     </span>
                   )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="p-3 py-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
-                    <span className="text-[10px] text-text-sub font-bold block uppercase tracking-wider">Toxicity Score</span>
-                    <span className="text-xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
+                    <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Toxicity Score</span>
+                    <span className="text-2xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
                       {result.toxicityScore}%
                     </span>
                   </div>
                   <div className="p-3 py-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
-                    <span className="text-[10px] text-text-sub font-bold block uppercase tracking-wider">Classification Conf</span>
-                    <span className="text-xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
+                    <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Classification Conf</span>
+                    <span className="text-2xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
                       {result.confidence}%
                     </span>
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-3 text-xs border-b border-glass pb-4">
+                <div className="flex flex-col gap-3 text-body border-b border-glass pb-4">
                   <div className="flex justify-between items-center">
                     <span className="text-text-sub font-semibold">Category:</span>
                     <span className="text-text-main font-bold">{result.category}</span>
@@ -245,7 +245,7 @@ export const OcrDetection: React.FC = () => {
                   <div className="flex justify-between items-center">
                     <span className="text-text-sub font-semibold">Severity Rating:</span>
                     <span
-                      className={`font-bold px-2 py-0.5 rounded-md text-[9px] uppercase
+                      className={`font-bold px-2.5 py-0.5 rounded-md text-label uppercase
                         ${result.severity === "Extreme" ? "bg-danger text-white" : ""}
                         ${result.severity === "High" ? "bg-danger/20 text-danger border border-danger/10" : ""}
                         ${result.severity === "Medium" ? "bg-warning/20 text-warning border border-warning/10" : ""}
@@ -261,9 +261,9 @@ export const OcrDetection: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/30 text-[11px] leading-relaxed text-text-sub">
-                  <span className="font-bold text-text-main flex items-center gap-1 mb-1">
-                    <Brain className="w-3.5 h-3.5 text-primary" /> Explainable AI Notes
+                <div className="p-3.5 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/30 text-body leading-relaxed text-text-sub">
+                  <span className="font-bold text-text-main flex items-center gap-1.5 mb-1">
+                    <Brain className="w-4 h-4 text-primary" /> Explainable AI Notes
                   </span>
                   {result.explanation}
                 </div>
@@ -271,10 +271,10 @@ export const OcrDetection: React.FC = () => {
                 {/* Safe suggestion */}
                 {result.isBullying && result.safeRewrite && (
                   <div className="p-3.5 rounded-xl border border-success/25 bg-success/5 flex flex-col gap-1.5">
-                    <span className="text-[10px] font-bold text-success uppercase tracking-wider flex items-center gap-1">
+                    <span className="text-label font-bold text-success uppercase tracking-wider flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5" /> AI Safe Suggestion
                     </span>
-                    <p className="text-xs text-text-main font-medium italic">
+                    <p className="text-body text-text-main font-medium italic">
                       "{result.safeRewrite}"
                     </p>
                   </div>
@@ -283,9 +283,9 @@ export const OcrDetection: React.FC = () => {
                 <div className="flex gap-2 justify-end border-t border-glass pt-4 mt-2">
                   <button
                     onClick={() => showToast("Incident report downloaded.", "success")}
-                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-xs font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer"
+                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5" /> Download PDF Report
+                    <Download className="w-4 h-4" /> Download PDF Report
                   </button>
                 </div>
               </GlassCard>

@@ -69,10 +69,10 @@ export const SettingsPage: React.FC = () => {
     <div className="flex-1 p-8 overflow-y-auto max-h-screen">
       {/* Header */}
       <div className="text-left mb-8">
-        <h1 className="text-2xl md:text-3xl font-extrabold text-text-main flex items-center gap-2.5">
-          <Settings className="w-6 h-6 text-primary" /> Settings Panel
+        <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
+          <Settings className="w-7 h-7 text-primary" /> Settings Panel
         </h1>
-        <p className="text-xs text-text-sub mt-1">Configure moderation properties, default API languages, and manage developer keys.</p>
+        <p className="text-body text-text-sub mt-1">Configure moderation properties, default API languages, and manage developer keys.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -80,14 +80,14 @@ export const SettingsPage: React.FC = () => {
         <div className="lg:col-span-5 flex flex-col gap-6">
           {/* Theme card */}
           <GlassCard className="p-6 text-left flex flex-col gap-4">
-            <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Appearance Mode</h3>
+            <h3 className="heading-card font-bold text-text-main">Appearance Mode</h3>
             <div className="flex gap-4">
               <button
                 onClick={() => {
                   if (theme === "light") toggleTheme();
                 }}
                 className={`
-                  flex-1 py-3.5 px-4 rounded-xl border flex items-center justify-center gap-2 text-xs font-bold transition-all cursor-pointer
+                  flex-1 py-3.5 px-4 rounded-xl border flex items-center justify-center gap-2 text-nav font-bold transition-all cursor-pointer
                   ${theme === "dark"
                     ? "bg-primary/10 border-primary/20 text-primary"
                     : "border-glass text-text-sub hover:bg-slate-900/10"
@@ -102,7 +102,7 @@ export const SettingsPage: React.FC = () => {
                   if (theme === "dark") toggleTheme();
                 }}
                 className={`
-                  flex-1 py-3.5 px-4 rounded-xl border flex items-center justify-center gap-2 text-xs font-bold transition-all cursor-pointer
+                  flex-1 py-3.5 px-4 rounded-xl border flex items-center justify-center gap-2 text-nav font-bold transition-all cursor-pointer
                   ${theme === "light"
                     ? "bg-primary/10 border-primary/20 text-primary"
                     : "border-glass text-text-sub hover:bg-slate-900/10"
@@ -117,47 +117,47 @@ export const SettingsPage: React.FC = () => {
           {/* Notifications Card */}
           <GlassCard className="p-6 text-left flex flex-col gap-5">
             <div className="flex items-center gap-2">
-              <Bell className="w-4.5 h-4.5 text-primary" />
-              <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Moderator Notifications</h3>
+              <Bell className="w-5 h-5 text-primary" />
+              <h3 className="heading-card font-bold text-text-main">Moderator Notifications</h3>
             </div>
             
             <div className="flex flex-col gap-4">
               <label className="flex items-start justify-between gap-4 cursor-pointer">
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-xs font-bold text-text-main">Toxicity Scan Alerts</span>
-                  <span className="text-[10px] text-text-sub leading-normal">Notify when scan indices exceed 80% threat scores.</span>
+                  <span className="text-body font-bold text-text-main">Toxicity Scan Alerts</span>
+                  <span className="text-sm text-text-sub leading-normal">Notify when scan indices exceed 80% threat scores.</span>
                 </div>
                 <input
                   type="checkbox"
                   checked={notifScan}
                   onChange={(e) => setNotifScan(e.target.checked)}
-                  className="mt-1 accent-primary"
+                  className="mt-1.5 accent-primary"
                 />
               </label>
 
               <label className="flex items-start justify-between gap-4 cursor-pointer">
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-xs font-bold text-text-main">High Risk Threats</span>
-                  <span className="text-[10px] text-text-sub leading-normal">Trigger immediate sound alerts on severe threat vectors.</span>
+                  <span className="text-body font-bold text-text-main">High Risk Threats</span>
+                  <span className="text-sm text-text-sub leading-normal">Trigger immediate sound alerts on severe threat vectors.</span>
                 </div>
                 <input
                   type="checkbox"
                   checked={notifRisk}
                   onChange={(e) => setNotifRisk(e.target.checked)}
-                  className="mt-1 accent-primary"
+                  className="mt-1.5 accent-primary"
                 />
               </label>
 
               <label className="flex items-start justify-between gap-4 cursor-pointer">
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-xs font-bold text-text-main">Weekly digest dispatches</span>
-                  <span className="text-[10px] text-text-sub leading-normal">Email weekly PDF summaries to team managers.</span>
+                  <span className="text-body font-bold text-text-main">Weekly digest dispatches</span>
+                  <span className="text-sm text-text-sub leading-normal">Email weekly PDF summaries to team managers.</span>
                 </div>
                 <input
                   type="checkbox"
                   checked={notifDigest}
                   onChange={(e) => setNotifDigest(e.target.checked)}
-                  className="mt-1 accent-primary"
+                  className="mt-1.5 accent-primary"
                 />
               </label>
             </div>
@@ -166,16 +166,16 @@ export const SettingsPage: React.FC = () => {
           {/* Language Selection */}
           <GlassCard className="p-6 text-left flex flex-col gap-4">
             <div className="flex items-center gap-2">
-              <Globe className="w-4.5 h-4.5 text-primary" />
-              <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Default Parser Language</h3>
+              <Globe className="w-5 h-5 text-primary" />
+              <h3 className="heading-card font-bold text-text-main">Default Parser Language</h3>
             </div>
             
             <div className="flex flex-col gap-1.5">
-              <span className="text-[10px] text-text-sub font-semibold">Select default pipeline language when entering scans:</span>
+              <span className="text-sm text-text-sub font-semibold">Select default pipeline language when entering scans:</span>
               <select
                 value={defaultLang}
                 onChange={(e) => setDefaultLang(e.target.value)}
-                className="glass-input p-2.5 rounded-xl text-xs focus:outline-none"
+                className="glass-input p-2.5 rounded-xl text-body focus:outline-none"
               >
                 <option value="English">English</option>
                 <option value="Hindi">Hindi (Devanagari)</option>
@@ -190,10 +190,10 @@ export const SettingsPage: React.FC = () => {
           <GlassCard className="p-6 text-left flex flex-col gap-5">
             <div className="flex items-center gap-2">
               <KeyRound className="w-5 h-5 text-primary" />
-              <h3 className="text-sm font-bold text-text-main">Developer API Credentials</h3>
+              <h3 className="heading-card font-bold text-text-main">Developer API Credentials</h3>
             </div>
             
-            <p className="text-xs text-text-sub leading-relaxed">
+            <p className="text-body text-text-sub leading-relaxed">
               Integrate ToxicLens AI cyberbullying models into external forums, Discord integrations, or company APIs using JWT key headers.
             </p>
 
@@ -202,11 +202,11 @@ export const SettingsPage: React.FC = () => {
               {apiKeys.map((k) => (
                 <div key={k.id} className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex items-center justify-between gap-4">
                   <div className="flex flex-col gap-1 min-w-0">
-                    <span className="text-xs font-bold text-text-main truncate">{k.name}</span>
-                    <span className="text-[9px] text-text-sub font-mono font-medium">Created: {k.created}</span>
+                    <span className="text-body font-bold text-text-main truncate">{k.name}</span>
+                    <span className="text-label text-text-sub font-mono font-medium">Created: {k.created}</span>
                     
                     {/* Key String Display */}
-                    <div className="mt-1 font-mono text-[10px] text-accent truncate max-w-[200px] sm:max-w-xs bg-slate-900/50 p-1.5 rounded-md border border-glass">
+                    <div className="mt-1 font-mono text-sm text-accent truncate max-w-[240px] sm:max-w-sm bg-slate-900/50 p-2 rounded-md border border-glass">
                       {k.revealed ? k.key : "••••••••••••••••••••••••••••••••"}
                     </div>
                   </div>
@@ -217,28 +217,28 @@ export const SettingsPage: React.FC = () => {
                       className="p-2 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-text-main transition-colors cursor-pointer"
                       title={k.revealed ? "Hide API key" : "Reveal API key"}
                     >
-                      {k.revealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {k.revealed ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                     <button
                       onClick={() => handleCopyKey(k.key)}
                       className="p-2 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-text-main transition-colors cursor-pointer"
                       title="Copy key string"
                     >
-                      <Copy className="w-3.5 h-3.5" />
+                      <Copy className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDeleteKey(k.id)}
                       className="p-2 rounded-lg border border-danger/20 hover:border-danger bg-danger/5 hover:bg-danger/15 text-danger transition-colors cursor-pointer"
                       title="Revoke key credentials"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
               ))}
 
               {apiKeys.length === 0 && (
-                <div className="text-center text-xs text-text-sub py-6">
+                <div className="text-center text-body text-text-sub py-6">
                   No active developer API credentials found.
                 </div>
               )}
@@ -247,18 +247,18 @@ export const SettingsPage: React.FC = () => {
             {/* Create new Key form */}
             <form onSubmit={handleGenerateKey} className="flex gap-2 items-end border-t border-glass pt-4 mt-2">
               <div className="flex flex-col gap-1.5 flex-1 text-left">
-                <label className="text-[10px] font-bold text-text-sub uppercase tracking-wider">Generate New API Key</label>
+                <label className="text-label font-bold text-text-sub uppercase tracking-wider">Generate New API Key</label>
                 <input
                   type="text"
                   value={newKeyName}
                   onChange={(e) => setNewKeyName(e.target.value)}
                   placeholder="e.g. Slack Moderation Bot"
-                  className="glass-input p-2.5 rounded-xl text-xs w-full"
+                  className="glass-input p-2.5 rounded-xl text-body w-full"
                 />
               </div>
               <button
                 type="submit"
-                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-xs font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer h-[38px] flex-shrink-0"
+                className="flex items-center gap-1.5 px-4 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer flex-shrink-0"
               >
                 <Plus className="w-4 h-4" /> Provision
               </button>
@@ -268,13 +268,13 @@ export const SettingsPage: React.FC = () => {
           {/* Account Security options */}
           <GlassCard className="p-6 text-left flex flex-col gap-4">
             <div className="flex items-center gap-2">
-              <Shield className="w-4.5 h-4.5 text-primary" />
-              <h3 className="text-xs font-bold text-text-main uppercase tracking-wider">Platform Security Credentials</h3>
+              <Shield className="w-5 h-5 text-primary" />
+              <h3 className="heading-card font-bold text-text-main">Platform Security Credentials</h3>
             </div>
-            <p className="text-[10px] text-text-sub">Modify password rules, toggle multi-factor authenticator protocols (MFA), or purge active session tokens.</p>
+            <p className="text-body text-text-sub">Modify password rules, toggle multi-factor authenticator protocols (MFA), or purge active session tokens.</p>
             <div className="flex flex-wrap gap-2.5 mt-1">
-              <button onClick={() => showToast("MFA enrollment setup initialized.", "info")} className="py-2 px-3 rounded-lg border border-glass text-[10px] font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Configure MFA</button>
-              <button onClick={() => showToast("Audit log session histories cleared.", "success")} className="py-2 px-3 rounded-lg border border-glass text-[10px] font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Clear Session History</button>
+              <button onClick={() => showToast("MFA enrollment setup initialized.", "info")} className="py-2 px-4 rounded-lg border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Configure MFA</button>
+              <button onClick={() => showToast("Audit log session histories cleared.", "success")} className="py-2 px-4 rounded-lg border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Clear Session History</button>
             </div>
           </GlassCard>
         </div>
