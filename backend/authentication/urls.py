@@ -26,4 +26,5 @@ urlpatterns = [
         views.reset_password,
         name="reset-password",
     ),
+    path("profile/", views.profile, name="profile"),
 ]

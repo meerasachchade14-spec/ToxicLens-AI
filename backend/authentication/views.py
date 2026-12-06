@@ -1,6 +1,12 @@
 
 import json
+import base64
+import re
 from datetime import datetime, timezone
+
+import jwt
+from bson import ObjectId
+from bson.errors import InvalidId
 
 from django.conf import settings
 from django.http import JsonResponse
@@ -53,6 +59,162 @@ def require_post(request):
     return None
 
 
+def get_authenticated_user(request):
+    """Return the MongoDB user belonging to the supplied Bearer JWT."""
+    auth_header = request.headers.get("Authorization", "")
+
+    if not auth_header.startswith("Bearer "):
+        return None, response("Authentication required", 401)
+
+    token = auth_header.split(" ", 1)[1].strip()
+
+    try:
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET,
+            algorithms=[settings.JWT_ALGORITHM],
+        )
+
+        user_id = payload.get("user_id")
+        if not user_id:
+            return None, response("Invalid authentication token", 401)
+
+        user = get_users().find_one({"_id": ObjectId(user_id)})
+        if not user:
+            return None, response("User account not found", 404)
+
+        return user, None
+
+    except (jwt.ExpiredSignatureError, jwt.InvalidTokenError, InvalidId):
+        return None, response(
+            "Invalid or expired token. Please login again.",
+            401,
+        )
+
+
+def serialize_profile(user):
+    created_at = user.get("created_at")
+
+    if isinstance(created_at, datetime):
+        joined_date = created_at.date().isoformat()
+    else:
+        joined_date = ""
+
+    return {
+        "id": str(user["_id"]),
+        "name": user.get("name", ""),
+        "email": user.get("email", ""),
+        "phone": user.get("phone", ""),
+        "role": user.get("role", "user"),
+        "avatar": user.get("avatar", ""),
+        "joinedDate": joined_date,
+    }
+
+
+def validate_avatar(avatar):
+    """Validate a PNG, JPEG or WEBP Base64 data URL (max 2 MiB decoded)."""
+    if avatar == "":
+        return True, ""
+
+    if not isinstance(avatar, str):
+        return False, None
+
+    match = re.fullmatch(
+        r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})",
+        avatar,
+    )
+    if not match:
+        return False, None
+
+    image_type = match.group(1)
+    encoded_image = match.group(2)
+
+    try:
+        image_bytes = base64.b64decode(encoded_image, validate=True)
+    except (ValueError, base64.binascii.Error):
+        return False, None
+
+    if not image_bytes or len(image_bytes) > 2 * 1024 * 1024:
+        return False, None
+
+    is_png = (
+        image_type == "png"
+        and image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    )
+    is_jpeg = (
+        image_type == "jpeg"
+        and image_bytes.startswith(b"\xff\xd8\xff")
+    )
+    is_webp = (
+        image_type == "webp"
+        and image_bytes.startswith(b"RIFF")
+        and image_bytes[8:12] == b"WEBP"
+    )
+
+    if not (is_png or is_jpeg or is_webp):
+        return False, None
+
+    return True, avatar
+
+
+@csrf_exempt
+def profile(request):
+    """GET the current user's profile or PATCH editable profile fields."""
+    if request.method not in ("GET", "PATCH"):
+        return response("Method not allowed", 405)
+
+    user, auth_error = get_authenticated_user(request)
+    if auth_error:
+        return auth_error
+
+    if request.method == "GET":
+        return response(
+            "Profile fetched successfully",
+            user=serialize_profile(user),
+        )
+
+    data = get_request_data(request)
+    if data is None:
+        return response("Invalid request data", 400)
+
+    name = data.get("name", user.get("name", ""))
+    phone = data.get("phone", user.get("phone", ""))
+    avatar = data.get("avatar", user.get("avatar", ""))
+
+    if not isinstance(name, str) or not name.strip():
+        return response("Please enter a valid name", 400)
+
+    if len(name.strip()) > 100:
+        return response("Name cannot exceed 100 characters", 400)
+
+    if not isinstance(phone, str) or len(phone) > 20:
+        return response("Please enter a valid phone number", 400)
+
+    valid_avatar, clean_avatar = validate_avatar(avatar)
+    if not valid_avatar:
+        return response(
+            "Invalid image. Use PNG, JPG or WEBP up to 2MB.",
+            400,
+        )
+
+    get_users().update_one(
+        {"_id": user["_id"]},
+        {
+            "$set": {
+                "name": name.strip(),
+                "phone": phone.strip(),
+                "avatar": clean_avatar,
+            }
+        },
+    )
+
+    updated_user = get_users().find_one({"_id": user["_id"]})
+    return response(
+        "Profile updated successfully",
+        user=serialize_profile(updated_user),
+    )
+
+
 # --------------------------------------------------
 # REGISTER
 # --------------------------------------------------
@@ -75,7 +237,6 @@ def register(request):
     email = normalize_email(data["email"])
     password = data["password"]
 
-    # Admin email is reserved.
     if email == settings.ADMIN_EMAIL:
         return response(
             "This email is reserved for admin",
@@ -84,7 +245,6 @@ def register(request):
 
     users = get_users()
 
-    # Prevent duplicate registration, regardless of name/password.
     if users.find_one({"email": email}):
         return response(
             "This email is already registered",
@@ -197,6 +357,8 @@ def verify_register_otp(request):
         "email": email,
         "password_hash": pending["password_hash"],
         "role": "user",
+        "phone": "",
+        "avatar": "",
         "verified": True,
         "created_at": datetime.now(timezone.utc),
     }
@@ -266,12 +428,7 @@ def login(request):
         "Login successful",
         200,
         token=token,
-        user={
-            "id": str(user["_id"]),
-            "name": user["name"],
-            "email": user["email"],
-            "role": user.get("role", "user"),
-        },
+        user=serialize_profile(user),
     )
 
 
