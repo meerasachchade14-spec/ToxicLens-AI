@@ -49,7 +49,7 @@ export const ProfilePage: React.FC = () => {
       return;
     }
 
-    // Keep image size small to avoid browser localStorage limits.
+    // Keep image size small for the profile API and MongoDB document.
     if (file.size > 2 * 1024 * 1024) {
       showToast("Image size must be less than 2MB.", "error");
       e.target.value = "";
@@ -78,7 +78,7 @@ export const ProfilePage: React.FC = () => {
     showToast("Profile photo removed from preview. Save to apply changes.", "info");
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!name.trim() || !email.trim()) {
@@ -86,14 +86,11 @@ export const ProfilePage: React.FC = () => {
       return;
     }
 
-    updateUserProfile({
+    await updateUserProfile({
       name: name.trim(),
-      email: email.trim(),
       phone: phone.trim(),
       avatar,
     });
-
-    showToast("Profile updated successfully!", "success");
   };
 
   const achievementBadges = [
@@ -330,9 +327,9 @@ export const ProfilePage: React.FC = () => {
                     <input
                       type="email"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="Enter email"
-                      className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-body"
+                      readOnly
+                      aria-readonly="true"
+                      className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-body opacity-70 cursor-not-allowed"
                     />
                   </div>
                 </div>

@@ -105,7 +105,7 @@ interface AppContextType {
   clearHistory: () => void;
   markNotificationRead: (id: string) => void;
   addAdminLog: (action: string) => void;
-  updateUserProfile: (profileData: Partial<UserProfile>) => void;
+  updateUserProfile: (profileData: Partial<UserProfile>) => Promise<boolean>;
 }
 
 const API_BASE_URL =
@@ -278,9 +278,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem("currentView", currentView);
   }, [currentView]);
 
+  // Keep profile text locally, but do not duplicate the Base64 avatar in localStorage.
+  // The avatar is fetched from MongoDB whenever the authenticated session starts.
   useEffect(() => {
     if (user) {
-      localStorage.setItem("user", JSON.stringify(user));
+      const { avatar: _avatar, ...userWithoutAvatar } = user;
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ ...userWithoutAvatar, avatar: "" })
+      );
     } else {
       localStorage.removeItem("user");
     }
@@ -348,9 +354,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const backendUser = data.user as {
+      id?: string;
       name: string;
       email: string;
+      phone?: string;
       role?: string;
+      avatar?: string;
+      joinedDate?: string;
     };
     const token = String(data.token);
 
@@ -359,11 +369,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUser({
       name: backendUser.name,
       email: backendUser.email,
-      phone: "",
+      phone: backendUser.phone || "",
       role: backendUser.role === "admin" ? "Admin" : "Standard",
       scanCount: 0,
-      avatar: "",
-      joinedDate: new Date().toISOString().split("T")[0],
+      avatar: backendUser.avatar || "",
+      joinedDate:
+        backendUser.joinedDate ||
+        new Date().toISOString().split("T")[0],
       achievements: [],
     });
     setView("dashboard");
@@ -527,9 +539,134 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const updateUserProfile = (profileData: Partial<UserProfile>) => {
-    setUser((prev) => (prev ? { ...prev, ...profileData } : null));
-    showToast("Profile details updated.", "success");
+  // Load the authenticated user's latest profile from the backend.
+  useEffect(() => {
+    if (!authToken) return;
+
+    let isActive = true;
+
+    const fetchProfile = async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/profile/`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        });
+
+        const data = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+
+        if (!res.ok || !data.user || !isActive) {
+          if (res.status === 401 && isActive) {
+            localStorage.removeItem("authToken");
+            setAuthToken(null);
+            setUser(null);
+          }
+          return;
+        }
+
+        const backendUser = data.user as {
+          name: string;
+          email: string;
+          phone?: string;
+          role?: string;
+          avatar?: string;
+          joinedDate?: string;
+        };
+
+        setUser((prev) => {
+          if (!prev) return null;
+
+          return {
+            ...prev,
+            name: backendUser.name || prev.name,
+            email: backendUser.email || prev.email,
+            phone: backendUser.phone || "",
+            avatar: backendUser.avatar || "",
+            role: backendUser.role === "admin" ? "Admin" : "Standard",
+            joinedDate: backendUser.joinedDate || prev.joinedDate,
+          };
+        });
+      } catch (error) {
+        console.error("Profile fetch error:", error);
+      }
+    };
+
+    fetchProfile();
+
+    return () => {
+      isActive = false;
+    };
+  }, [authToken]);
+
+  const updateUserProfile = async (
+    profileData: Partial<UserProfile>
+  ): Promise<boolean> => {
+    if (!authToken) {
+      showToast("Please login again.", "error");
+      return false;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/profile/`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          name: profileData.name,
+          phone: profileData.phone,
+          avatar: profileData.avatar,
+        }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (!res.ok || !data.user) {
+        showToast(
+          (data.message as string) || "Unable to update profile.",
+          "error"
+        );
+        return false;
+      }
+
+      const backendUser = data.user as {
+        name: string;
+        email: string;
+        phone?: string;
+        role?: string;
+        avatar?: string;
+        joinedDate?: string;
+      };
+
+      setUser((prev) => {
+        if (!prev) return null;
+
+        return {
+          ...prev,
+          name: backendUser.name || prev.name,
+          email: backendUser.email || prev.email,
+          phone: backendUser.phone || "",
+          avatar: backendUser.avatar || "",
+          role: backendUser.role === "admin" ? "Admin" : "Standard",
+          joinedDate: backendUser.joinedDate || prev.joinedDate,
+        };
+      });
+
+      showToast("Profile updated successfully!", "success");
+      return true;
+    } catch (error) {
+      console.error("Profile update error:", error);
+      showToast("Unable to connect to server.", "error");
+      return false;
+    }
   };
 
   // Advanced Mock NLP Processing Engine
