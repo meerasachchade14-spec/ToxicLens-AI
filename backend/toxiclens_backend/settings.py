@@ -30,7 +30,6 @@ TEMPLATES = []
 
 WSGI_APPLICATION = "toxiclens_backend.wsgi.application"
 
-# Django's internal database. Authentication data is stored in MongoDB.
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
@@ -49,13 +48,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Gmail SMTP
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-
 EMAIL_HOST = "smtp.gmail.com"
 EMAIL_PORT = 465
-
 EMAIL_USE_TLS = False
 EMAIL_USE_SSL = True
-
 EMAIL_TIMEOUT = 30
 
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
@@ -81,3 +77,6 @@ JWT_EXPIRY_MINUTES = 60
 
 OTP_EXPIRY_MINUTES = 5
 OTP_MAX_ATTEMPTS = 5
+
+# Allow profile Base64 image JSON requests (2MB image + Base64 overhead).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 4 * 1024 * 1024
