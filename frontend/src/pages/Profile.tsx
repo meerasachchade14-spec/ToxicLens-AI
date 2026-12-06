@@ -1,20 +1,99 @@
-import React, { useState } from "react";
+
+import React, { useEffect, useRef, useState } from "react";
 import { useApp } from "../context/AppContext";
 import { GlassCard } from "../components/ui/GlassCard";
-import { UserCircle, Shield, Award, Calendar, Phone, Mail, User, Sparkles, Check } from "lucide-react";
+import {
+  UserCircle,
+  Shield,
+  Award,
+  Calendar,
+  Phone,
+  Mail,
+  User,
+  Sparkles,
+  Check,
+  Camera,
+  Trash2,
+  Upload,
+} from "lucide-react";
 
 export const ProfilePage: React.FC = () => {
-  const { user, updateUserProfile, scanStats } = useApp();
+  const { user, updateUserProfile, scanStats, showToast } = useApp();
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [phone, setPhone] = useState(user?.phone || "");
+  const [avatar, setAvatar] = useState(user?.avatar || "");
+
+  useEffect(() => {
+    if (user) {
+      setName(user.name);
+      setEmail(user.email);
+      setPhone(user.phone);
+      setAvatar(user.avatar || "");
+    }
+  }, [user]);
 
   if (!user) return null;
 
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      showToast("Please select a valid image file.", "error");
+      e.target.value = "";
+      return;
+    }
+
+    // Keep image size small to avoid browser localStorage limits.
+    if (file.size > 2 * 1024 * 1024) {
+      showToast("Image size must be less than 2MB.", "error");
+      e.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setAvatar(reader.result);
+        showToast("Profile photo preview updated. Save to apply changes.", "info");
+      }
+    };
+
+    reader.onerror = () => {
+      showToast("Unable to read this image. Please try again.", "error");
+    };
+
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  const handleRemoveImage = () => {
+    setAvatar("");
+    showToast("Profile photo removed from preview. Save to apply changes.", "info");
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    updateUserProfile({ name, email, phone });
+
+    if (!name.trim() || !email.trim()) {
+      showToast("Name and email are required.", "error");
+      return;
+    }
+
+    updateUserProfile({
+      name: name.trim(),
+      email: email.trim(),
+      phone: phone.trim(),
+      avatar,
+    });
+
+    showToast("Profile updated successfully!", "success");
   };
 
   const achievementBadges = [
@@ -46,73 +125,189 @@ export const ProfilePage: React.FC = () => {
 
   return (
     <div className="flex-1 p-8 overflow-y-auto max-h-screen">
-      {/* Header */}
+
+      {/* HEADER */}
       <div className="text-left mb-8">
         <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
-          <UserCircle className="w-7 h-7 text-primary" /> Profile Details
+          <UserCircle className="w-7 h-7 text-primary" />
+          Profile Details
         </h1>
-        <p className="text-body text-text-sub mt-1">Review your moderator statistics, update user information, and inspect safety achievements.</p>
+
+        <p className="text-body text-text-sub mt-1">
+          Manage your personal information, profile photo, and security achievements.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Side: Profile Info Card */}
+
+        {/* LEFT SIDE: PROFILE CARD */}
         <div className="lg:col-span-5 flex flex-col gap-6">
+
           <GlassCard className="p-6 flex flex-col items-center gap-4 text-center">
-            <img
-              src={user.avatar}
-              alt={user.name}
-              className="w-24 h-24 rounded-full border-2 border-primary object-cover shadow-lg"
-            />
+
+            {/* PROFILE IMAGE */}
+            <div className="relative group">
+
+              <div className="w-28 h-28 rounded-full border-2 border-primary overflow-hidden bg-primary/10 flex items-center justify-center shadow-lg">
+                {avatar ? (
+                  <img
+                    src={avatar}
+                    alt={name || "Profile"}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <UserCircle className="w-20 h-20 text-primary" />
+                )}
+              </div>
+
+              {/* CAMERA BUTTON */}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Change profile photo"
+                className="absolute bottom-0 right-0 w-10 h-10 rounded-full bg-gradient-to-r from-primary to-secondary text-white border-2 border-background flex items-center justify-center shadow-lg hover:scale-110 transition-transform cursor-pointer"
+              >
+                <Camera className="w-5 h-5" />
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/jpg,image/webp"
+                onChange={handleImageChange}
+                className="hidden"
+              />
+            </div>
+
+            {/* IMAGE ACTIONS */}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-1.5 text-sm font-bold text-primary hover:text-secondary transition-colors cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                Change Photo
+              </button>
+
+              {avatar && (
+                <>
+                  <span className="text-text-sub">|</span>
+
+                  <button
+                    type="button"
+                    onClick={handleRemoveImage}
+                    className="flex items-center gap-1.5 text-sm font-bold text-danger hover:opacity-75 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Remove
+                  </button>
+                </>
+              )}
+            </div>
+
+            <span className="text-label text-text-sub">
+              JPG, PNG or WEBP · Maximum 2MB
+            </span>
+
             <div className="flex flex-col gap-1">
-              <h2 className="heading-card font-bold text-text-main">{user.name}</h2>
+              <h2 className="heading-card font-bold text-text-main">
+                {name || user.name}
+              </h2>
+
               <span className="text-sm text-text-sub font-semibold inline-flex items-center justify-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
                 {user.role} Moderator
               </span>
             </div>
-            
+
             <div className="h-[1px] bg-glass w-full my-2" />
 
+            {/* STATISTICS */}
             <div className="w-full grid grid-cols-2 gap-4">
+
               <div className="p-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20 text-left">
-                <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Quota Scans</span>
-                <span className="text-2xl font-extrabold text-text-main font-mono mt-1">{scanStats.totalScans}</span>
+                <span className="text-label text-text-sub font-bold block uppercase tracking-wider">
+                  Quota Scans
+                </span>
+
+                <span className="text-2xl font-extrabold text-text-main font-mono mt-1">
+                  {scanStats.totalScans}
+                </span>
               </div>
+
               <div className="p-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20 text-left">
-                <span className="text-label text-text-sub font-bold block uppercase tracking-wider">Achievements</span>
-                <span className="text-2xl font-extrabold text-text-main font-mono mt-1">{user.achievements.length}</span>
+                <span className="text-label text-text-sub font-bold block uppercase tracking-wider">
+                  Achievements
+                </span>
+
+                <span className="text-2xl font-extrabold text-text-main font-mono mt-1">
+                  {user.achievements.length}
+                </span>
               </div>
+
             </div>
 
+            {/* USER DETAILS */}
             <div className="w-full flex flex-col gap-3 text-body text-left mt-2">
+
               <div className="flex justify-between items-center text-text-sub gap-2">
-                <span className="font-semibold flex items-center gap-1.5 shrink-0"><Mail className="w-4 h-4" /> Email:</span>
-                <span className="text-text-main font-bold truncate max-w-[220px]">{user.email}</span>
+                <span className="font-semibold flex items-center gap-1.5 shrink-0">
+                  <Mail className="w-4 h-4" /> Email:
+                </span>
+
+                <span className="text-text-main font-bold truncate max-w-[220px]">
+                  {email}
+                </span>
               </div>
+
               <div className="flex justify-between items-center text-text-sub gap-2">
-                <span className="font-semibold flex items-center gap-1.5 shrink-0"><Phone className="w-4 h-4" /> Contact:</span>
-                <span className="text-text-main font-bold">{user.phone}</span>
+                <span className="font-semibold flex items-center gap-1.5 shrink-0">
+                  <Phone className="w-4 h-4" /> Contact:
+                </span>
+
+                <span className="text-text-main font-bold">
+                  {phone || "Not added"}
+                </span>
               </div>
+
               <div className="flex justify-between items-center text-text-sub gap-2">
-                <span className="font-semibold flex items-center gap-1.5 shrink-0"><Calendar className="w-4 h-4" /> Deploy Date:</span>
-                <span className="text-text-main font-bold">{user.joinedDate}</span>
+                <span className="font-semibold flex items-center gap-1.5 shrink-0">
+                  <Calendar className="w-4 h-4" /> Join Date:
+                </span>
+
+                <span className="text-text-main font-bold">
+                  {user.joinedDate}
+                </span>
               </div>
+
             </div>
           </GlassCard>
         </div>
 
-        {/* Right Side: Achievements and Form Editor */}
+        {/* RIGHT SIDE */}
         <div className="lg:col-span-7 flex flex-col gap-6">
-          {/* Form Editor */}
+
+          {/* PROFILE EDITOR */}
           <GlassCard className="p-6 text-left">
-            <h3 className="heading-card font-bold text-text-main mb-5">Update User Details</h3>
-            
+
+            <h3 className="heading-card font-bold text-text-main mb-5">
+              Update User Details
+            </h3>
+
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                {/* NAME */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-label font-bold text-text-sub uppercase tracking-wider">Full Name</label>
+                  <label className="text-label font-bold text-text-sub uppercase tracking-wider">
+                    Full Name
+                  </label>
+
                   <div className="relative">
                     <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
+
                     <input
                       type="text"
                       value={name}
@@ -123,10 +318,15 @@ export const ProfilePage: React.FC = () => {
                   </div>
                 </div>
 
+                {/* EMAIL */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-label font-bold text-text-sub uppercase tracking-wider">Email Address</label>
+                  <label className="text-label font-bold text-text-sub uppercase tracking-wider">
+                    Email Address
+                  </label>
+
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
+
                     <input
                       type="email"
                       value={email}
@@ -136,14 +336,20 @@ export const ProfilePage: React.FC = () => {
                     />
                   </div>
                 </div>
+
               </div>
 
+              {/* PHONE */}
               <div className="flex flex-col gap-1.5 max-w-xs">
-                <label className="text-label font-bold text-text-sub uppercase tracking-wider">Phone Number</label>
+                <label className="text-label font-bold text-text-sub uppercase tracking-wider">
+                  Phone Number
+                </label>
+
                 <div className="relative">
                   <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
+
                   <input
-                    type="text"
+                    type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="Enter contact number"
@@ -152,48 +358,66 @@ export const ProfilePage: React.FC = () => {
                 </div>
               </div>
 
+              {/* SAVE BUTTON */}
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer self-start mt-2"
+                className="flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer self-start mt-2"
               >
+                <Check className="w-4 h-4" />
                 Save Profile Changes
               </button>
+
             </form>
           </GlassCard>
 
-          {/* Gamified Achievements */}
+          {/* ACHIEVEMENTS */}
           <GlassCard className="p-6 text-left">
-            <h3 className="heading-card font-bold text-text-main mb-5">Security Achievements</h3>
-            
+
+            <h3 className="heading-card font-bold text-text-main mb-5">
+              Security Achievements
+            </h3>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
               {achievementBadges.map((badge, i) => (
                 <div
                   key={i}
                   className={`
                     p-4 rounded-xl border flex gap-3.5 items-start transition-all
-                    ${badge.unlocked
-                      ? "border-primary/20 bg-primary/5 text-text-main"
-                      : "border-glass bg-slate-900/10 light:bg-slate-50/10 opacity-55 text-text-sub"
+                    ${
+                      badge.unlocked
+                        ? "border-primary/20 bg-primary/5 text-text-main"
+                        : "border-glass bg-slate-900/10 light:bg-slate-50/10 opacity-55 text-text-sub"
                     }
                   `}
                 >
+
                   <div
                     className={`
                       p-2.5 rounded-lg border flex-shrink-0
-                      ${badge.unlocked
-                        ? "border-primary/20 bg-primary/10 text-primary"
-                        : "border-glass bg-slate-900/40 text-text-sub/40"
+                      ${
+                        badge.unlocked
+                          ? "border-primary/20 bg-primary/10 text-primary"
+                          : "border-glass bg-slate-900/40 text-text-sub/40"
                       }
                     `}
                   >
                     {badge.icon}
                   </div>
+
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-body font-bold text-text-main">{badge.name}</span>
-                    <span className="text-sm text-text-sub leading-normal">{badge.desc}</span>
+                    <span className="text-body font-bold text-text-main">
+                      {badge.name}
+                    </span>
+
+                    <span className="text-sm text-text-sub leading-normal">
+                      {badge.desc}
+                    </span>
                   </div>
+
                 </div>
               ))}
+
             </div>
           </GlassCard>
         </div>
