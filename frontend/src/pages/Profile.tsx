@@ -25,18 +25,48 @@ export const ProfilePage: React.FC = () => {
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [phone, setPhone] = useState(user?.phone || "");
+  const [dateOfBirth, setDateOfBirth] = useState(user?.dateOfBirth || "");
   const [avatar, setAvatar] = useState(user?.avatar || "");
 
   useEffect(() => {
     if (user) {
       setName(user.name);
       setEmail(user.email);
-      setPhone(user.phone);
+      setPhone(user.phone || "");
+      setDateOfBirth(user.dateOfBirth || "");
       setAvatar(user.avatar || "");
     }
   }, [user]);
 
   if (!user) return null;
+
+  const calculateAge = (dob: string): number | null => {
+    if (!dob) return null;
+
+    const birthDate = new Date(`${dob}T00:00:00`);
+    if (Number.isNaN(birthDate.getTime())) return null;
+
+    const today = new Date();
+    if (birthDate > today) return null;
+
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDifference = today.getMonth() - birthDate.getMonth();
+
+    if (
+      monthDifference < 0 ||
+      (monthDifference === 0 && today.getDate() < birthDate.getDate())
+    ) {
+      age -= 1;
+    }
+
+    return age;
+  };
+
+  const age = calculateAge(dateOfBirth);
+  const localToday = new Date();
+  const todayDate = `${localToday.getFullYear()}-${String(
+    localToday.getMonth() + 1
+  ).padStart(2, "0")}-${String(localToday.getDate()).padStart(2, "0")}`;
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -81,16 +111,35 @@ export const ProfilePage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!name.trim() || !email.trim()) {
-      showToast("Name and email are required.", "error");
+    if (
+      !name.trim() ||
+      !email.trim() ||
+      !phone.trim() ||
+      !dateOfBirth ||
+      !avatar
+    ) {
+      showToast(
+        "Please complete every field and upload a profile photo before saving.",
+        "error"
+      );
       return;
     }
 
-    await updateUserProfile({
+    if (age === null || dateOfBirth > todayDate) {
+      showToast("Please enter a valid date of birth.", "error");
+      return;
+    }
+
+    const saved = await updateUserProfile({
       name: name.trim(),
       phone: phone.trim(),
       avatar,
+      dateOfBirth,
     });
+
+    if (saved) {
+      setDateOfBirth(dateOfBirth);
+    }
   };
 
   const achievementBadges = [
@@ -184,7 +233,7 @@ export const ProfilePage: React.FC = () => {
                 className="flex items-center gap-1.5 text-sm font-bold text-primary hover:text-secondary transition-colors cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
-                Change Photo
+                Change Photo <span className="text-danger">*</span>
               </button>
 
               {avatar && (
@@ -270,6 +319,26 @@ export const ProfilePage: React.FC = () => {
 
               <div className="flex justify-between items-center text-text-sub gap-2">
                 <span className="font-semibold flex items-center gap-1.5 shrink-0">
+                  <Calendar className="w-4 h-4" /> Date of Birth:
+                </span>
+
+                <span className="text-text-main font-bold">
+                  {dateOfBirth || "Not added"}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center text-text-sub gap-2">
+                <span className="font-semibold flex items-center gap-1.5 shrink-0">
+                  <Calendar className="w-4 h-4" /> Age:
+                </span>
+
+                <span className="text-text-main font-bold">
+                  {age === null ? "Not available" : `${age} years`}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center text-text-sub gap-2">
+                <span className="font-semibold flex items-center gap-1.5 shrink-0">
                   <Calendar className="w-4 h-4" /> Join Date:
                 </span>
 
@@ -299,7 +368,7 @@ export const ProfilePage: React.FC = () => {
                 {/* NAME */}
                 <div className="flex flex-col gap-1.5">
                   <label className="text-label font-bold text-text-sub uppercase tracking-wider">
-                    Full Name
+                    Full Name <span className="text-danger">*</span>
                   </label>
 
                   <div className="relative">
@@ -310,6 +379,7 @@ export const ProfilePage: React.FC = () => {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Enter name"
+                      required
                       className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-body"
                     />
                   </div>
@@ -318,7 +388,7 @@ export const ProfilePage: React.FC = () => {
                 {/* EMAIL */}
                 <div className="flex flex-col gap-1.5">
                   <label className="text-label font-bold text-text-sub uppercase tracking-wider">
-                    Email Address
+                    Email Address <span className="text-danger">*</span>
                   </label>
 
                   <div className="relative">
@@ -328,6 +398,7 @@ export const ProfilePage: React.FC = () => {
                       type="email"
                       value={email}
                       readOnly
+                      required
                       aria-readonly="true"
                       className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-body opacity-70 cursor-not-allowed"
                     />
@@ -339,7 +410,7 @@ export const ProfilePage: React.FC = () => {
               {/* PHONE */}
               <div className="flex flex-col gap-1.5 max-w-xs">
                 <label className="text-label font-bold text-text-sub uppercase tracking-wider">
-                  Phone Number
+                  Phone Number <span className="text-danger">*</span>
                 </label>
 
                 <div className="relative">
@@ -350,7 +421,42 @@ export const ProfilePage: React.FC = () => {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="Enter contact number"
+                    required
                     className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-body"
+                  />
+                </div>
+              </div>
+
+              {/* DATE OF BIRTH */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-label font-bold text-text-sub uppercase tracking-wider">
+                    Date of Birth <span className="text-danger">*</span>
+                  </label>
+                  <div className="relative">
+                    <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
+                    <input
+                      type="date"
+                      value={dateOfBirth}
+                      max={todayDate}
+                      onChange={(e) => setDateOfBirth(e.target.value)}
+                      required
+                      className="w-full glass-input py-2.5 pl-11 pr-4 rounded-xl text-body"
+                    />
+                  </div>
+                </div>
+
+                {/* AGE IS AUTOMATICALLY CALCULATED AND NOT EDITABLE */}
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-label font-bold text-text-sub uppercase tracking-wider">
+                    Age
+                  </label>
+                  <input
+                    type="text"
+                    value={age === null ? "Enter date of birth" : `${age} years`}
+                    readOnly
+                    aria-readonly="true"
+                    className="w-full glass-input py-2.5 px-4 rounded-xl text-body opacity-70 cursor-not-allowed"
                   />
                 </div>
               </div>
