@@ -1,8 +1,8 @@
 
 import json
+from datetime import date, datetime, timezone
 import base64
 import re
-from datetime import datetime, timezone
 
 import jwt
 from bson import ObjectId
@@ -105,6 +105,7 @@ def serialize_profile(user):
         "name": user.get("name", ""),
         "email": user.get("email", ""),
         "phone": user.get("phone", ""),
+        "dateOfBirth": user.get("dateOfBirth", ""),
         "role": user.get("role", "user"),
         "avatar": user.get("avatar", ""),
         "joinedDate": joined_date,
@@ -139,11 +140,11 @@ def validate_avatar(avatar):
 
     is_png = (
         image_type == "png"
-        and image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+        and image_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
     )
     is_jpeg = (
         image_type == "jpeg"
-        and image_bytes.startswith(b"\xff\xd8\xff")
+        and image_bytes.startswith(b"\\xff\\xd8\\xff")
     )
     is_webp = (
         image_type == "webp"
@@ -179,6 +180,7 @@ def profile(request):
 
     name = data.get("name", user.get("name", ""))
     phone = data.get("phone", user.get("phone", ""))
+    date_of_birth = data.get("dateOfBirth", user.get("dateOfBirth", ""))
     avatar = data.get("avatar", user.get("avatar", ""))
 
     if not isinstance(name, str) or not name.strip():
@@ -187,8 +189,19 @@ def profile(request):
     if len(name.strip()) > 100:
         return response("Name cannot exceed 100 characters", 400)
 
-    if not isinstance(phone, str) or len(phone) > 20:
+    if not isinstance(phone, str) or not phone.strip() or len(phone.strip()) > 20:
         return response("Please enter a valid phone number", 400)
+
+    if not isinstance(date_of_birth, str) or not date_of_birth:
+        return response("Date of birth is required", 400)
+
+    try:
+        parsed_dob = date.fromisoformat(date_of_birth)
+    except ValueError:
+        return response("Please enter a valid date of birth", 400)
+
+    if parsed_dob > date.today():
+        return response("Date of birth cannot be in the future", 400)
 
     valid_avatar, clean_avatar = validate_avatar(avatar)
     if not valid_avatar:
@@ -203,6 +216,7 @@ def profile(request):
             "$set": {
                 "name": name.strip(),
                 "phone": phone.strip(),
+                "dateOfBirth": date_of_birth,
                 "avatar": clean_avatar,
             }
         },
@@ -237,6 +251,7 @@ def register(request):
     email = normalize_email(data["email"])
     password = data["password"]
 
+    # Admin email is reserved.
     if email == settings.ADMIN_EMAIL:
         return response(
             "This email is reserved for admin",
@@ -245,6 +260,7 @@ def register(request):
 
     users = get_users()
 
+    # Prevent duplicate registration, regardless of name/password.
     if users.find_one({"email": email}):
         return response(
             "This email is already registered",
@@ -358,6 +374,7 @@ def verify_register_otp(request):
         "password_hash": pending["password_hash"],
         "role": "user",
         "phone": "",
+        "dateOfBirth": "",
         "avatar": "",
         "verified": True,
         "created_at": datetime.now(timezone.utc),
