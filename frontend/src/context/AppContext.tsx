@@ -41,6 +41,7 @@ export interface UserProfile {
   name: string;
   email: string;
   phone: string;
+  dateOfBirth: string;
   role: "Admin" | "Moderator" | "Standard";
   scanCount: number;
   avatar: string;
@@ -358,6 +359,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       name: string;
       email: string;
       phone?: string;
+      dateOfBirth?: string;
       role?: string;
       avatar?: string;
       joinedDate?: string;
@@ -370,6 +372,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       name: backendUser.name,
       email: backendUser.email,
       phone: backendUser.phone || "",
+      dateOfBirth: backendUser.dateOfBirth || "",
       role: backendUser.role === "admin" ? "Admin" : "Standard",
       scanCount: 0,
       avatar: backendUser.avatar || "",
@@ -572,6 +575,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           name: string;
           email: string;
           phone?: string;
+          dateOfBirth?: string;
           role?: string;
           avatar?: string;
           joinedDate?: string;
@@ -585,6 +589,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             name: backendUser.name || prev.name,
             email: backendUser.email || prev.email,
             phone: backendUser.phone || "",
+            dateOfBirth: backendUser.dateOfBirth || "",
             avatar: backendUser.avatar || "",
             role: backendUser.role === "admin" ? "Admin" : "Standard",
             joinedDate: backendUser.joinedDate || prev.joinedDate,
@@ -621,6 +626,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           name: profileData.name,
           phone: profileData.phone,
           avatar: profileData.avatar,
+          dateOfBirth: profileData.dateOfBirth,
         }),
       });
 
@@ -641,6 +647,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         name: string;
         email: string;
         phone?: string;
+        dateOfBirth?: string;
         role?: string;
         avatar?: string;
         joinedDate?: string;
@@ -654,6 +661,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           name: backendUser.name || prev.name,
           email: backendUser.email || prev.email,
           phone: backendUser.phone || "",
+          dateOfBirth: backendUser.dateOfBirth || "",
           avatar: backendUser.avatar || "",
           role: backendUser.role === "admin" ? "Admin" : "Standard",
           joinedDate: backendUser.joinedDate || prev.joinedDate,
