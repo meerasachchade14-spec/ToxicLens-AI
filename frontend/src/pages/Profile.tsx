@@ -17,6 +17,8 @@ import {
   Upload,
   Lock,
   FileText,
+  Info,
+  GraduationCap,
 } from "lucide-react";
 
 export const ProfilePage: React.FC = () => {
@@ -556,6 +558,43 @@ export const ProfilePage: React.FC = () => {
                 </div>
               ))}
 
+            </div>
+          </GlassCard>
+        </div>
+
+        {/* ABOUT TOXICLENS AI */}
+        <div className="lg:col-span-12">
+          <GlassCard className="p-6 text-left flex flex-col gap-5">
+            <div className="flex flex-col gap-1">
+              <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
+                <Info className="w-5 h-5 text-primary" />
+                About ToxicLens AI
+              </h3>
+              <p className="text-body text-text-sub leading-relaxed">
+                ToxicLens AI is an AI-powered platform designed to detect and analyze cyberbullying in digital content using intelligent text analysis and image-based text recognition.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-primary" />
+                  Core Purpose
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Built to identify offensive, threatening, and abusive language patterns across text comments and extracted screenshot conversations in English, Hindi, and Hinglish.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <GraduationCap className="w-3.5 h-3.5 text-primary" />
+                  Developer &amp; Academic Context
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Developed by Meera Sachchade, a final-year Computer Engineering student, as an academic project focused on AI-powered cyberbullying detection.
+                </p>
+              </div>
             </div>
           </GlassCard>
         </div>
