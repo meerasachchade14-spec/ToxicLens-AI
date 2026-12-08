@@ -249,6 +249,35 @@ def profile(request):
     )
 
 
+@csrf_exempt
+def delete_account(request):
+    """Permanently delete the authenticated user's account and personal records."""
+    if request.method != "DELETE":
+        return response("Method not allowed", 405)
+
+    user, auth_error = get_authenticated_user(request)
+    if auth_error:
+        return auth_error
+
+    raw_email = user.get("email", "")
+    normalized_email = normalize_email(raw_email)
+    user_emails = [e for e in {raw_email, normalized_email} if e]
+
+    if user_emails:
+        get_pending_registrations().delete_many(
+            {"email": {"$in": user_emails}}
+        )
+        get_password_resets().delete_many(
+            {"email": {"$in": user_emails}}
+        )
+
+    result = get_users().delete_one({"_id": user["_id"]})
+    if result.deleted_count == 0:
+        return response("User account not found", 404)
+
+    return response("Account deleted permanently", 200)
+
+
 # --------------------------------------------------
 # REGISTER
 # --------------------------------------------------

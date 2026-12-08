@@ -4,7 +4,7 @@ import { useTheme } from "../context/ThemeContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
   Settings, KeyRound, Eye, EyeOff, Copy, Plus, Trash2,
-  Bell, Globe, Shield, Lock
+  Bell, Globe, Shield, Lock, AlertTriangle, X
 } from "lucide-react";
 
 interface ApiKey {
@@ -17,7 +17,7 @@ interface ApiKey {
 
 export const SettingsPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
-  const { showToast, setView } = useApp();
+  const { showToast, setView, deleteUserAccount } = useApp();
 
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([
     { id: "key-1", name: "Instagram Production Bot", key: "tl_live_d8a4f9011ba2cf99a1", created: "2026-05-14", revealed: false },
@@ -29,6 +29,21 @@ export const SettingsPage: React.FC = () => {
   const [notifDigest, setNotifDigest] = useState(false);
   const [defaultLang, setDefaultLang] = useState("English");
   const [newKeyName, setNewKeyName] = useState("");
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleConfirmDeleteAccount = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      const deleted = await deleteUserAccount();
+      if (deleted) {
+        setShowDeleteModal(false);
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const handleGenerateKey = (e: React.FormEvent) => {
     e.preventDefault();
@@ -298,9 +313,95 @@ export const SettingsPage: React.FC = () => {
               <button onClick={() => showToast("MFA enrollment setup initialized.", "info")} className="py-2 px-4 rounded-lg border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Configure MFA</button>
               <button onClick={() => showToast("Audit log session histories cleared.", "success")} className="py-2 px-4 rounded-lg border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Clear Session History</button>
             </div>
+
+            {/* Delete Account Row */}
+            <div className="p-4 rounded-xl border border-danger/25 bg-danger/[0.04] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="text-body font-bold text-danger flex items-center gap-2">
+                  <Trash2 className="w-4 h-4" />
+                  Delete Account
+                </span>
+                <span className="text-sm text-text-sub leading-normal">
+                  Permanently remove your account, profile data, and verification records. This action cannot be undone.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(true)}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-danger/35 bg-danger/15 text-nav font-bold text-danger hover:bg-danger/25 transition-all cursor-pointer flex-shrink-0"
+              >
+                <Trash2 className="w-4 h-4" />
+                Delete Account
+              </button>
+            </div>
           </GlassCard>
         </div>
       </div>
+
+      {/* Permanent Account Deletion Confirmation Modal */}
+      {showDeleteModal && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-slate-950/80 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]"
+          onClick={() => {
+            if (!isDeleting) setShowDeleteModal(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <GlassCard glow glowColor="danger" className="p-6 text-left relative flex flex-col gap-5">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setShowDeleteModal(false)}
+                aria-label="Close confirmation dialog"
+                className="absolute top-5 right-5 p-1 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-text-main transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-danger/15 border border-danger/30 flex items-center justify-center text-danger flex-shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div className="flex flex-col">
+                  <h3 className="heading-card font-bold text-text-main">
+                    Delete Account Permanently?
+                  </h3>
+                  <span className="text-label text-danger font-bold uppercase tracking-wider">
+                    Permanent Action
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-body text-text-sub leading-relaxed">
+                This action is permanent and cannot be undone. Deleting your account will permanently erase your user account, profile details, profile photo, and any pending OTP or password-reset records.
+              </p>
+
+              <div className="flex justify-end gap-3 border-t border-glass pt-4">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setShowDeleteModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/25 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={handleConfirmDeleteAccount}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-danger text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {isDeleting ? "Deleting..." : "Confirm Delete"}
+                </button>
+              </div>
+            </GlassCard>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -107,6 +107,7 @@ interface AppContextType {
   markNotificationRead: (id: string) => void;
   addAdminLog: (action: string) => void;
   updateUserProfile: (profileData: Partial<UserProfile>) => Promise<boolean>;
+  deleteUserAccount: () => Promise<boolean>;
 }
 
 const API_BASE_URL =
@@ -695,6 +696,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const deleteUserAccount = async (): Promise<boolean> => {
+    if (!authToken) {
+      showToast("Please login again.", "error");
+      return false;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/delete-account/`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (!res.ok) {
+        showToast(
+          (data.message as string) || "Unable to delete account.",
+          "error"
+        );
+        return false;
+      }
+
+      localStorage.removeItem("authToken");
+      localStorage.removeItem("user");
+      localStorage.removeItem("currentView");
+      localStorage.removeItem("history");
+      setAuthToken(null);
+      setUser(null);
+      setHistory(initialHistory);
+      setView("login");
+      showToast(
+        (data.message as string) || "Account deleted permanently.",
+        "success"
+      );
+      return true;
+    } catch (error) {
+      console.error("Account deletion error:", error);
+      showToast("Unable to connect to server.", "error");
+      return false;
+    }
+  };
+
   // Advanced Mock NLP Processing Engine
   const runMockTextAnalysis = (text: string, language: "English" | "Hindi" | "Hinglish"): ScanRecord => {
     const textLower = text.toLowerCase();
@@ -859,6 +907,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markNotificationRead,
         addAdminLog,
         updateUserProfile,
+        deleteUserAccount,
       }}
     >
       {children}
