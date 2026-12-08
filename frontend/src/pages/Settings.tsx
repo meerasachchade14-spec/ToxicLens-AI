@@ -3,8 +3,31 @@ import { useApp } from "../context/AppContext";
 import { useTheme } from "../context/ThemeContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
-  Settings, KeyRound, Eye, EyeOff, Copy, Plus, Trash2,
-  Bell, Globe, Shield, Lock, AlertTriangle, X
+  Settings,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Copy,
+  Plus,
+  Trash2,
+  Bell,
+  Globe,
+  Shield,
+  Lock,
+  AlertTriangle,
+  X,
+  LogOut,
+  Bug,
+  Mail,
+  ExternalLink,
+  LifeBuoy,
+  Info,
+  Sparkles,
+  GraduationCap,
+  FileText,
+  User,
+  UserCircle,
+  FileCheck,
 } from "lucide-react";
 
 interface ApiKey {
@@ -17,7 +40,7 @@ interface ApiKey {
 
 export const SettingsPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
-  const { showToast, setView, deleteUserAccount } = useApp();
+  const { showToast, setView, deleteUserAccount, logoutUser } = useApp();
 
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([
     { id: "key-1", name: "Instagram Production Bot", key: "tl_live_d8a4f9011ba2cf99a1", created: "2026-05-14", revealed: false },
@@ -81,16 +104,16 @@ export const SettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 p-8 overflow-y-auto max-h-screen">
+    <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto max-h-screen">
       {/* Header */}
       <div className="text-left mb-8">
         <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
           <Settings className="w-7 h-7 text-primary" /> Settings Panel
         </h1>
-        <p className="text-body text-text-sub mt-1">Configure moderation properties, default API languages, and manage developer keys.</p>
+        <p className="text-body text-text-sub mt-1">Manage appearance, notifications, security settings, support, and ToxicLens AI policies.</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* Left Side: General & Notification Settings */}
         <div className="lg:col-span-5 flex flex-col gap-6">
           {/* Theme card */}
@@ -215,19 +238,20 @@ export const SettingsPage: React.FC = () => {
             {/* List keys */}
             <div className="flex flex-col gap-3">
               {apiKeys.map((k) => (
-                <div key={k.id} className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex items-center justify-between gap-4">
+                <div key={k.id} className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex flex-col gap-1 min-w-0">
                     <span className="text-body font-bold text-text-main truncate">{k.name}</span>
                     <span className="text-label text-text-sub font-mono font-medium">Created: {k.created}</span>
                     
                     {/* Key String Display */}
-                    <div className="mt-1 font-mono text-sm text-accent truncate max-w-[240px] sm:max-w-sm bg-slate-900/50 p-2 rounded-md border border-glass">
+                    <div className="mt-1 font-mono text-sm text-accent truncate max-w-full sm:max-w-sm bg-slate-900/50 p-2 rounded-md border border-glass">
                       {k.revealed ? k.key : "••••••••••••••••••••••••••••••••"}
                     </div>
                   </div>
 
-                  <div className="flex gap-1.5 flex-shrink-0">
+                  <div className="flex gap-1.5 flex-shrink-0 self-end sm:self-center">
                     <button
+                      type="button"
                       onClick={() => handleToggleReveal(k.id)}
                       className="p-2 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-text-main transition-colors cursor-pointer"
                       title={k.revealed ? "Hide API key" : "Reveal API key"}
@@ -235,6 +259,7 @@ export const SettingsPage: React.FC = () => {
                       {k.revealed ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleCopyKey(k.key)}
                       className="p-2 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-text-main transition-colors cursor-pointer"
                       title="Copy key string"
@@ -242,6 +267,7 @@ export const SettingsPage: React.FC = () => {
                       <Copy className="w-4 h-4" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDeleteKey(k.id)}
                       className="p-2 rounded-lg border border-danger/20 hover:border-danger bg-danger/5 hover:bg-danger/15 text-danger transition-colors cursor-pointer"
                       title="Revoke key credentials"
@@ -260,7 +286,7 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             {/* Create new Key form */}
-            <form onSubmit={handleGenerateKey} className="flex gap-2 items-end border-t border-glass pt-4 mt-2">
+            <form onSubmit={handleGenerateKey} className="flex flex-col sm:flex-row gap-2 sm:items-end border-t border-glass pt-4 mt-2">
               <div className="flex flex-col gap-1.5 flex-1 text-left">
                 <label className="text-label font-bold text-text-sub uppercase tracking-wider">Generate New API Key</label>
                 <input
@@ -273,20 +299,20 @@ export const SettingsPage: React.FC = () => {
               </div>
               <button
                 type="submit"
-                className="flex items-center gap-1.5 px-4 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer flex-shrink-0"
+                className="flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer flex-shrink-0"
               >
                 <Plus className="w-4 h-4" /> Provision
               </button>
             </form>
           </GlassCard>
 
-          {/* Account Security options */}
+          {/* Security Settings */}
           <GlassCard className="p-6 text-left flex flex-col gap-4">
             <div className="flex items-center gap-2">
               <Shield className="w-5 h-5 text-primary" />
-              <h3 className="heading-card font-bold text-text-main">Platform Security Credentials</h3>
+              <h3 className="heading-card font-bold text-text-main">Security Settings</h3>
             </div>
-            <p className="text-body text-text-sub">Modify password rules, toggle multi-factor authenticator protocols (MFA), or purge active session tokens.</p>
+            <p className="text-body text-text-sub">Manage your account password, report bugs, sign out of your active session, or permanently delete your account.</p>
 
             {/* Change Password Row */}
             <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -309,9 +335,45 @@ export const SettingsPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2.5 mt-1">
-              <button onClick={() => showToast("MFA enrollment setup initialized.", "info")} className="py-2 px-4 rounded-lg border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Configure MFA</button>
-              <button onClick={() => showToast("Audit log session histories cleared.", "success")} className="py-2 px-4 rounded-lg border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Clear Session History</button>
+            {/* Report a Bug Row */}
+            <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="text-body font-bold text-text-main flex items-center gap-2">
+                  <Bug className="w-4 h-4 text-primary" />
+                  Report a Bug
+                </span>
+                <span className="text-sm text-text-sub leading-normal">
+                  Found an issue in ToxicLens AI? Send a bug report directly to the project developer via email.
+                </span>
+              </div>
+              <a
+                href="mailto:meera.ldrp.7@gmail.com?subject=ToxicLens%20AI%20-%20Bug%20Report&body=Describe%20the%20issue%20you%20encountered%3A%0A%0ASteps%20to%20reproduce%3A%0A1.%20%0A2.%20"
+                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 hover:text-primary transition-all cursor-pointer flex-shrink-0"
+              >
+                <Mail className="w-4 h-4" />
+                Report a Bug
+              </a>
+            </div>
+
+            {/* Logout Session Row */}
+            <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="text-body font-bold text-text-main flex items-center gap-2">
+                  <LogOut className="w-4 h-4 text-primary" />
+                  Logout Session
+                </span>
+                <span className="text-sm text-text-sub leading-normal">
+                  End your current authenticated session and clear local session credentials.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={logoutUser}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 hover:text-primary transition-all cursor-pointer flex-shrink-0"
+              >
+                <LogOut className="w-4 h-4" />
+                Logout Session
+              </button>
             </div>
 
             {/* Delete Account Row */}
@@ -333,6 +395,280 @@ export const SettingsPage: React.FC = () => {
                 <Trash2 className="w-4 h-4" />
                 Delete Account
               </button>
+            </div>
+          </GlassCard>
+        </div>
+
+        {/* ABOUT TOXICLENS AI */}
+        <div className="lg:col-span-12">
+          <GlassCard className="p-6 text-left flex flex-col gap-5">
+            <div className="flex flex-col gap-1">
+              <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
+                <Info className="w-5 h-5 text-primary" />
+                About ToxicLens AI
+              </h3>
+              <p className="text-body text-text-sub leading-relaxed">
+                ToxicLens AI is an AI-powered platform designed to detect and analyze cyberbullying in digital content using intelligent text analysis and image-based text recognition.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-primary" />
+                  Core Purpose
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Built to identify offensive, threatening, and abusive language patterns across text comments and extracted screenshot conversations in English, Hindi, and Hinglish.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <GraduationCap className="w-3.5 h-3.5 text-primary" />
+                  Developer &amp; Academic Context
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Developed by Meera Sachchade, a final-year Computer Engineering student, as an academic project focused on AI-powered cyberbullying detection.
+                </p>
+              </div>
+            </div>
+          </GlassCard>
+        </div>
+
+        {/* PRIVACY POLICY */}
+        <div className="lg:col-span-12">
+          <GlassCard className="p-6 text-left flex flex-col gap-5">
+            <div className="flex flex-col gap-1">
+              <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
+                <Lock className="w-5 h-5 text-primary" />
+                Privacy Policy
+              </h3>
+              <p className="text-body text-text-sub leading-relaxed">
+                ToxicLens AI is an academic AI-powered cyberbullying detection project designed to help identify potentially harmful text and screenshot content. This policy explains how information is actually stored, processed, and managed in the application.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-primary" />
+                  Account Information Storage &amp; Use
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  When you register and sign in, ToxicLens AI stores your name, email address, hashed password, verification status, role, and join date in MongoDB to authenticate your account. Short-lived hashed OTP records are stored temporarily in MongoDB and sent by email to verify registration and password resets. Signed JWT session tokens are kept in browser storage while you are logged in.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-primary" />
+                  Submitted Text &amp; Uploaded Images
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Text submitted in Text Detection is analyzed locally in your browser to classify toxicity indicators, severity, and categories, and scan history entries are saved in browser local storage. Screenshots selected in OCR Detection are previewed locally in the browser for text extraction workflows and are not permanently stored in MongoDB.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <UserCircle className="w-3.5 h-3.5 text-primary" />
+                  Profile Information &amp; Isolation
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Your saved profile details — full name, phone number, date of birth, and uploaded profile photo (PNG, JPG, or WEBP up to 2MB) — are stored on your own MongoDB user record. Age is calculated automatically from your date of birth in the interface and is not stored separately. Authenticated requests only access your own record, and your personal information must not be exposed to or altered by other users.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5 text-primary" />
+                  Managing Profile &amp; Deleting Your Account
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You can update your name, phone number, date of birth, and profile photo anytime on the Profile page (your email address remains read-only as your account identifier), or change your password via OTP verification in Settings. You may permanently delete your account from Settings; confirming deletion removes your MongoDB user account, profile data, and any pending OTP or password-reset records, and clears local session data.
+                </p>
+              </div>
+            </div>
+          </GlassCard>
+        </div>
+
+        {/* TERMS & CONDITIONS */}
+        <div className="lg:col-span-12">
+          <GlassCard className="p-6 text-left flex flex-col gap-5">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
+                  <FileCheck className="w-5 h-5 text-primary" />
+                  Terms &amp; Conditions
+                </h3>
+                <span className="text-label font-bold text-primary bg-primary/10 border border-primary/20 px-3 py-1 rounded-full self-start sm:self-auto">
+                  Terms Version 1.0
+                </span>
+              </div>
+              <p className="text-body text-text-sub leading-relaxed">
+                By creating an account or using ToxicLens AI, you agree to these terms governing the use of this academic cyberbullying detection platform.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <GraduationCap className="w-3.5 h-3.5 text-primary" />
+                  Academic &amp; Educational Purpose
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  ToxicLens AI is built as an academic final-year Computer Engineering project to demonstrate AI-assisted cyberbullying detection. It is provided for educational and evaluation purposes rather than as a commercial moderation or legal enforcement service.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5 text-primary" />
+                  Acceptable Use &amp; Platform Misuse
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You must use ToxicLens AI responsibly for legitimate content-safety analysis. You must not misuse the platform, attempt unauthorized access to other accounts, interfere with server operations, or submit abusive or harmful content intended to harass or exploit others.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-primary" />
+                  Responsibility for Submitted Text &amp; Images
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You are responsible for all text and screenshot images you submit or upload into ToxicLens AI, including ensuring that you have appropriate permission to analyze any conversation content you provide.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-primary" />
+                  AI Detection Predictions Notice
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Classification outputs, toxicity scores, severity ratings, emotion tags, and safe rewrite suggestions are automated predictions and may not always be accurate. False positives or false negatives can occur, so results should be reviewed with human judgment.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-primary" />
+                  Account Security &amp; Responsibility
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You are responsible for safeguarding your login password, email OTP verification codes, and active browser sessions, as well as any actions taken using your authenticated account.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Trash2 className="w-3.5 h-3.5 text-primary" />
+                  Permanent Account Deletion
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You may permanently delete your account at any time from Settings. Once confirmed, your user account, profile data, profile photo, and pending OTP or password-reset records are permanently removed from MongoDB, local session data is cleared, and the account cannot be restored.
+                </p>
+              </div>
+            </div>
+          </GlassCard>
+        </div>
+
+        {/* CONTACT SUPPORT */}
+        <div className="lg:col-span-12">
+          <GlassCard className="p-6 text-left flex flex-col gap-5">
+            <div className="flex flex-col gap-1">
+              <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
+                <LifeBuoy className="w-5 h-5 text-primary" />
+                Contact Support
+              </h3>
+              <p className="text-body text-text-sub leading-relaxed">
+                Have questions, feedback, or support inquiries about ToxicLens AI? Reach out directly using any of the options below.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <a
+                href="mailto:meera.ldrp.7@gmail.com"
+                className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 hover:border-primary/40 hover:bg-primary/5 transition-all flex items-start gap-3.5 group"
+              >
+                <div className="p-2.5 rounded-lg border border-primary/20 bg-primary/10 text-primary flex-shrink-0">
+                  <Mail className="w-5 h-5" />
+                </div>
+                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                  <span className="text-body font-bold text-text-main flex items-center justify-between gap-2">
+                    Email Support
+                    <ExternalLink className="w-3.5 h-3.5 text-text-sub group-hover:text-primary transition-colors flex-shrink-0" />
+                  </span>
+                  <span className="text-sm font-semibold text-primary break-all">
+                    meera.ldrp.7@gmail.com
+                  </span>
+                  <span className="text-xs text-text-sub mt-0.5">
+                    Opens your default email app
+                  </span>
+                </div>
+              </a>
+
+              <a
+                href="https://www.linkedin.com/in/meera-sachchade/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 hover:border-primary/40 hover:bg-primary/5 transition-all flex items-start gap-3.5 group"
+              >
+                <div className="p-2.5 rounded-lg border border-primary/20 bg-primary/10 text-primary flex-shrink-0">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="w-5 h-5"
+                    aria-hidden="true"
+                  >
+                    <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
+                  </svg>
+                </div>
+                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                  <span className="text-body font-bold text-text-main flex items-center justify-between gap-2">
+                    LinkedIn
+                    <ExternalLink className="w-3.5 h-3.5 text-text-sub group-hover:text-primary transition-colors flex-shrink-0" />
+                  </span>
+                  <span className="text-sm font-semibold text-primary break-all">
+                    linkedin.com/in/meera-sachchade
+                  </span>
+                  <span className="text-xs text-text-sub mt-0.5">
+                    View LinkedIn profile
+                  </span>
+                </div>
+              </a>
+
+              <a
+                href="https://github.com/meerasachchade14-spec"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 hover:border-primary/40 hover:bg-primary/5 transition-all flex items-start gap-3.5 group"
+              >
+                <div className="p-2.5 rounded-lg border border-primary/20 bg-primary/10 text-primary flex-shrink-0">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="w-5 h-5"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z" />
+                  </svg>
+                </div>
+                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                  <span className="text-body font-bold text-text-main flex items-center justify-between gap-2">
+                    GitHub
+                    <ExternalLink className="w-3.5 h-3.5 text-text-sub group-hover:text-primary transition-colors flex-shrink-0" />
+                  </span>
+                  <span className="text-sm font-semibold text-primary break-all">
+                    github.com/meerasachchade14-spec
+                  </span>
+                  <span className="text-xs text-text-sub mt-0.5">
+                    View GitHub profile
+                  </span>
+                </div>
+              </a>
             </div>
           </GlassCard>
         </div>
