@@ -1,5 +1,5 @@
 
-import React from "react";
+import React, { useState } from "react";
 import { useApp, type ViewType } from "../context/AppContext";
 import { useTheme } from "../context/ThemeContext";
 import {
@@ -17,12 +17,14 @@ import {
   Sparkles,
   Activity,
   ChevronRight,
-  ShieldCheck,
+  Menu,
+  X,
 } from "lucide-react";
 
 export const Sidebar: React.FC = () => {
   const { user, currentView, setView, logoutUser, scanStats } = useApp();
   const { theme, toggleTheme } = useTheme();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   if (!user) return null;
 
@@ -102,7 +104,11 @@ export const Sidebar: React.FC = () => {
     return (
       <button
         key={item.view}
-        onClick={() => setView(item.view)}
+        type="button"
+        onClick={() => {
+          setView(item.view);
+          setMobileOpen(false);
+        }}
         aria-current={isActive ? "page" : undefined}
         className={`
           group relative w-full flex items-center gap-3
@@ -147,26 +153,40 @@ export const Sidebar: React.FC = () => {
     );
   };
 
-  return (
-    <aside className="w-[272px] min-w-[272px] h-screen flex flex-col border-r border-glass bg-[#0b1020] light:bg-white backdrop-blur-2xl flex-shrink-0 z-30">
-
+  const sidebarContent = (
+    <>
       {/* BRAND HEADER */}
-      <div
-        onClick={() => setView("dashboard")}
-        className="px-5 py-6 border-b border-glass flex items-center gap-3 cursor-pointer"
-      >
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary via-secondary to-accent flex items-center justify-center shadow-lg shadow-primary/20">
-          <ShieldAlert className="w-5 h-5 text-white" />
-        </div>
+      <div className="px-5 py-6 border-b border-glass flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setView("dashboard");
+            setMobileOpen(false);
+          }}
+          className="flex items-center gap-3 cursor-pointer text-left"
+        >
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary via-secondary to-accent flex items-center justify-center shadow-lg shadow-primary/20">
+            <ShieldAlert className="w-5 h-5 text-white" />
+          </div>
 
-        <div className="flex flex-col">
-          <span className="text-[19px] font-extrabold tracking-tight text-text-main">
-            ToxicLens <span className="text-primary">AI</span>
-          </span>
-          <span className="text-[10px] font-bold tracking-[0.2em] text-text-sub uppercase">
-            Security Intelligence
-          </span>
-        </div>
+          <div className="flex flex-col">
+            <span className="text-[19px] font-extrabold tracking-tight text-text-main">
+              ToxicLens <span className="text-primary">AI</span>
+            </span>
+            <span className="text-[10px] font-bold tracking-[0.2em] text-text-sub uppercase">
+              Security Intelligence
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Close navigation menu"
+          className="lg:hidden p-2 rounded-lg border border-glass bg-white/[0.035] light:bg-slate-100 text-text-sub hover:text-text-main cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
       {/* USER PROFILE */}
@@ -310,6 +330,7 @@ export const Sidebar: React.FC = () => {
       {/* BOTTOM CONTROLS */}
       <div className="px-4 py-4 border-t border-glass flex items-center gap-2">
         <button
+          type="button"
           onClick={toggleTheme}
           className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border border-glass bg-white/[0.035] light:bg-slate-50 text-text-main hover:border-primary/30 hover:text-primary transition-all cursor-pointer text-[12px] font-bold"
         >
@@ -327,7 +348,11 @@ export const Sidebar: React.FC = () => {
         </button>
 
         <button
-          onClick={logoutUser}
+          type="button"
+          onClick={() => {
+            setMobileOpen(false);
+            logoutUser();
+          }}
           title="Log out"
           aria-label="Log out"
           className="w-10 h-10 flex items-center justify-center rounded-xl border border-danger/20 bg-danger/10 text-danger hover:bg-danger/20 transition-all cursor-pointer"
@@ -335,6 +360,56 @@ export const Sidebar: React.FC = () => {
           <LogOut className="w-4 h-4" />
         </button>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile / Tablet Header */}
+      <div className="lg:hidden flex items-center justify-between px-4 py-3 border-b border-glass bg-[#0b1020] light:bg-white backdrop-blur-2xl flex-shrink-0 z-30">
+        <button
+          type="button"
+          onClick={() => setView("dashboard")}
+          className="flex items-center gap-2.5 cursor-pointer text-left"
+        >
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary via-secondary to-accent flex items-center justify-center shadow-md shadow-primary/20">
+            <ShieldAlert className="w-4 h-4 text-white" />
+          </div>
+          <span className="text-[17px] font-extrabold tracking-tight text-text-main">
+            ToxicLens <span className="text-primary">AI</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Open navigation menu"
+          aria-expanded={mobileOpen}
+          className="p-2.5 rounded-xl border border-glass bg-white/[0.035] light:bg-slate-100 text-text-main hover:border-primary/30 hover:text-primary transition-colors cursor-pointer"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Mobile / Tablet Slide-over Drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex bg-slate-950/75 backdrop-blur-sm"
+          onClick={() => setMobileOpen(false)}
+        >
+          <aside
+            className="w-[272px] max-w-[85vw] h-full flex flex-col border-r border-glass bg-[#0b1020] light:bg-white backdrop-blur-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex w-[272px] min-w-[272px] h-screen flex-col border-r border-glass bg-[#0b1020] light:bg-white backdrop-blur-2xl flex-shrink-0 z-30">
+        {sidebarContent}
+      </aside>
+    </>
   );
 };

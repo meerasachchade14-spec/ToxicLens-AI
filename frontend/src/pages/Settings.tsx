@@ -1,16 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useApp } from "../context/AppContext";
 import { useTheme } from "../context/ThemeContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
   Settings,
   KeyRound,
-  Eye,
-  EyeOff,
-  Copy,
-  Plus,
   Trash2,
-  Bell,
   Globe,
   Shield,
   Lock,
@@ -30,30 +25,42 @@ import {
   FileCheck,
 } from "lucide-react";
 
-interface ApiKey {
-  id: string;
-  name: string;
-  key: string;
-  created: string;
-  revealed: boolean;
-}
+const DEFAULT_LANG_STORAGE_KEY = "toxiclens_default_lang";
+type ParserLanguage = "English" | "Hindi" | "Hinglish";
 
 export const SettingsPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const { showToast, setView, deleteUserAccount, logoutUser } = useApp();
 
-  const [apiKeys, setApiKeys] = useState<ApiKey[]>([
-    { id: "key-1", name: "Instagram Production Bot", key: "tl_live_d8a4f9011ba2cf99a1", created: "2026-05-14", revealed: false },
-    { id: "key-2", name: "Chrome Safety Extension", key: "tl_live_71bb248efcc765e90a", created: "2026-07-02", revealed: false },
-  ]);
+  const [defaultLang, setDefaultLang] = useState<ParserLanguage>(() => {
+    const saved = localStorage.getItem(DEFAULT_LANG_STORAGE_KEY);
+    if (saved === "English" || saved === "Hindi" || saved === "Hinglish") {
+      return saved;
+    }
+    return "English";
+  });
 
-  const [notifScan, setNotifScan] = useState(true);
-  const [notifRisk, setNotifRisk] = useState(true);
-  const [notifDigest, setNotifDigest] = useState(false);
-  const [defaultLang, setDefaultLang] = useState("English");
-  const [newKeyName, setNewKeyName] = useState("");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!showDeleteModal) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isDeleting) {
+        setShowDeleteModal(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showDeleteModal, isDeleting]);
+
+  const handleLanguageChange = (lang: ParserLanguage) => {
+    setDefaultLang(lang);
+    localStorage.setItem(DEFAULT_LANG_STORAGE_KEY, lang);
+    showToast(`Default parser language set to ${lang}.`, "success");
+  };
 
   const handleConfirmDeleteAccount = async () => {
     if (isDeleting) return;
@@ -68,59 +75,28 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleGenerateKey = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newKeyName.trim()) {
-      showToast("Please enter an API key label", "error");
-      return;
-    }
-
-    const randomHash = Math.random().toString(36).substring(2, 12) + Math.random().toString(36).substring(2, 10);
-    const newKey: ApiKey = {
-      id: "key-" + (apiKeys.length + 1),
-      name: newKeyName,
-      key: "tl_live_" + randomHash,
-      created: new Date().toISOString().split("T")[0],
-      revealed: false,
-    };
-
-    setApiKeys([...apiKeys, newKey]);
-    setNewKeyName("");
-    showToast("Developer API Key provisioned!", "success");
-  };
-
-  const handleToggleReveal = (id: string) => {
-    setApiKeys(apiKeys.map((k) => (k.id === id ? { ...k, revealed: !k.revealed } : k)));
-  };
-
-  const handleCopyKey = (key: string) => {
-    navigator.clipboard.writeText(key);
-    showToast("API Key copied to clipboard", "success");
-  };
-
-  const handleDeleteKey = (id: string) => {
-    setApiKeys(apiKeys.filter((k) => k.id !== id));
-    showToast("API Key revoked successfully.", "info");
-  };
-
   return (
-    <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto max-h-screen">
+    <div className="flex-1 min-h-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
       {/* Header */}
-      <div className="text-left mb-8">
+      <div className="text-left mb-6 sm:mb-8">
         <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
-          <Settings className="w-7 h-7 text-primary" /> Settings Panel
+          <Settings className="w-7 h-7 text-primary flex-shrink-0" /> Settings Panel
         </h1>
-        <p className="text-body text-text-sub mt-1">Manage appearance, notifications, security settings, support, and ToxicLens AI policies.</p>
+        <p className="text-body text-text-sub mt-1">
+          Manage appearance, default parser language, security settings, support, and ToxicLens AI policies.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-        {/* Left Side: General & Notification Settings */}
+        {/* Left Side: Appearance & Language Preferences */}
         <div className="lg:col-span-5 flex flex-col gap-6">
-          {/* Theme card */}
-          <GlassCard className="p-6 text-left flex flex-col gap-4">
+          {/* Appearance Mode */}
+          <GlassCard className="p-5 sm:p-6 text-left flex flex-col gap-4">
             <h3 className="heading-card font-bold text-text-main">Appearance Mode</h3>
-            <div className="flex gap-4">
+            <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
               <button
+                type="button"
+                aria-pressed={theme === "dark"}
                 onClick={() => {
                   if (theme === "light") toggleTheme();
                 }}
@@ -128,14 +104,16 @@ export const SettingsPage: React.FC = () => {
                   flex-1 py-3.5 px-4 rounded-xl border flex items-center justify-center gap-2 text-nav font-bold transition-all cursor-pointer
                   ${theme === "dark"
                     ? "bg-primary/10 border-primary/20 text-primary"
-                    : "border-glass text-text-sub hover:bg-slate-900/10"
+                    : "border-glass text-text-sub hover:bg-slate-900/10 light:hover:bg-slate-100"
                   }
                 `}
               >
                 Dark Mode (Default)
               </button>
-              
+
               <button
+                type="button"
+                aria-pressed={theme === "light"}
                 onClick={() => {
                   if (theme === "dark") toggleTheme();
                 }}
@@ -143,7 +121,7 @@ export const SettingsPage: React.FC = () => {
                   flex-1 py-3.5 px-4 rounded-xl border flex items-center justify-center gap-2 text-nav font-bold transition-all cursor-pointer
                   ${theme === "light"
                     ? "bg-primary/10 border-primary/20 text-primary"
-                    : "border-glass text-text-sub hover:bg-slate-900/10"
+                    : "border-glass text-text-sub hover:bg-slate-900/10 light:hover:bg-slate-100"
                   }
                 `}
               >
@@ -152,68 +130,25 @@ export const SettingsPage: React.FC = () => {
             </div>
           </GlassCard>
 
-          {/* Notifications Card */}
-          <GlassCard className="p-6 text-left flex flex-col gap-5">
-            <div className="flex items-center gap-2">
-              <Bell className="w-5 h-5 text-primary" />
-              <h3 className="heading-card font-bold text-text-main">Moderator Notifications</h3>
-            </div>
-            
-            <div className="flex flex-col gap-4">
-              <label className="flex items-start justify-between gap-4 cursor-pointer">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-body font-bold text-text-main">Toxicity Scan Alerts</span>
-                  <span className="text-sm text-text-sub leading-normal">Notify when scan indices exceed 80% threat scores.</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={notifScan}
-                  onChange={(e) => setNotifScan(e.target.checked)}
-                  className="mt-1.5 accent-primary"
-                />
-              </label>
-
-              <label className="flex items-start justify-between gap-4 cursor-pointer">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-body font-bold text-text-main">High Risk Threats</span>
-                  <span className="text-sm text-text-sub leading-normal">Trigger immediate sound alerts on severe threat vectors.</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={notifRisk}
-                  onChange={(e) => setNotifRisk(e.target.checked)}
-                  className="mt-1.5 accent-primary"
-                />
-              </label>
-
-              <label className="flex items-start justify-between gap-4 cursor-pointer">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-body font-bold text-text-main">Weekly digest dispatches</span>
-                  <span className="text-sm text-text-sub leading-normal">Email weekly PDF summaries to team managers.</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={notifDigest}
-                  onChange={(e) => setNotifDigest(e.target.checked)}
-                  className="mt-1.5 accent-primary"
-                />
-              </label>
-            </div>
-          </GlassCard>
-
           {/* Language Selection */}
-          <GlassCard className="p-6 text-left flex flex-col gap-4">
+          <GlassCard className="p-5 sm:p-6 text-left flex flex-col gap-4">
             <div className="flex items-center gap-2">
-              <Globe className="w-5 h-5 text-primary" />
+              <Globe className="w-5 h-5 text-primary flex-shrink-0" />
               <h3 className="heading-card font-bold text-text-main">Default Parser Language</h3>
             </div>
-            
+
             <div className="flex flex-col gap-1.5">
-              <span className="text-sm text-text-sub font-semibold">Select default pipeline language when entering scans:</span>
+              <label
+                htmlFor="default-parser-language"
+                className="text-sm text-text-sub font-semibold"
+              >
+                Select default language applied when opening Text Detection:
+              </label>
               <select
+                id="default-parser-language"
                 value={defaultLang}
-                onChange={(e) => setDefaultLang(e.target.value)}
-                className="glass-input p-2.5 rounded-xl text-body focus:outline-none"
+                onChange={(e) => handleLanguageChange(e.target.value as ParserLanguage)}
+                className="glass-input p-2.5 rounded-xl text-body focus:outline-none cursor-pointer"
               >
                 <option value="English">English</option>
                 <option value="Hindi">Hindi (Devanagari)</option>
@@ -223,102 +158,22 @@ export const SettingsPage: React.FC = () => {
           </GlassCard>
         </div>
 
-        {/* Right Side: API Key Manager */}
+        {/* Right Side: Security Settings */}
         <div className="lg:col-span-7 flex flex-col gap-6">
-          <GlassCard className="p-6 text-left flex flex-col gap-5">
+          <GlassCard className="p-5 sm:p-6 text-left flex flex-col gap-4">
             <div className="flex items-center gap-2">
-              <KeyRound className="w-5 h-5 text-primary" />
-              <h3 className="heading-card font-bold text-text-main">Developer API Credentials</h3>
-            </div>
-            
-            <p className="text-body text-text-sub leading-relaxed">
-              Integrate ToxicLens AI cyberbullying models into external forums, Discord integrations, or company APIs using JWT key headers.
-            </p>
-
-            {/* List keys */}
-            <div className="flex flex-col gap-3">
-              {apiKeys.map((k) => (
-                <div key={k.id} className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex flex-col gap-1 min-w-0">
-                    <span className="text-body font-bold text-text-main truncate">{k.name}</span>
-                    <span className="text-label text-text-sub font-mono font-medium">Created: {k.created}</span>
-                    
-                    {/* Key String Display */}
-                    <div className="mt-1 font-mono text-sm text-accent truncate max-w-full sm:max-w-sm bg-slate-900/50 p-2 rounded-md border border-glass">
-                      {k.revealed ? k.key : "••••••••••••••••••••••••••••••••"}
-                    </div>
-                  </div>
-
-                  <div className="flex gap-1.5 flex-shrink-0 self-end sm:self-center">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleReveal(k.id)}
-                      className="p-2 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-text-main transition-colors cursor-pointer"
-                      title={k.revealed ? "Hide API key" : "Reveal API key"}
-                    >
-                      {k.revealed ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyKey(k.key)}
-                      className="p-2 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-text-main transition-colors cursor-pointer"
-                      title="Copy key string"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteKey(k.id)}
-                      className="p-2 rounded-lg border border-danger/20 hover:border-danger bg-danger/5 hover:bg-danger/15 text-danger transition-colors cursor-pointer"
-                      title="Revoke key credentials"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-
-              {apiKeys.length === 0 && (
-                <div className="text-center text-body text-text-sub py-6">
-                  No active developer API credentials found.
-                </div>
-              )}
-            </div>
-
-            {/* Create new Key form */}
-            <form onSubmit={handleGenerateKey} className="flex flex-col sm:flex-row gap-2 sm:items-end border-t border-glass pt-4 mt-2">
-              <div className="flex flex-col gap-1.5 flex-1 text-left">
-                <label className="text-label font-bold text-text-sub uppercase tracking-wider">Generate New API Key</label>
-                <input
-                  type="text"
-                  value={newKeyName}
-                  onChange={(e) => setNewKeyName(e.target.value)}
-                  placeholder="e.g. Slack Moderation Bot"
-                  className="glass-input p-2.5 rounded-xl text-body w-full"
-                />
-              </div>
-              <button
-                type="submit"
-                className="flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer flex-shrink-0"
-              >
-                <Plus className="w-4 h-4" /> Provision
-              </button>
-            </form>
-          </GlassCard>
-
-          {/* Security Settings */}
-          <GlassCard className="p-6 text-left flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-primary" />
+              <Shield className="w-5 h-5 text-primary flex-shrink-0" />
               <h3 className="heading-card font-bold text-text-main">Security Settings</h3>
             </div>
-            <p className="text-body text-text-sub">Manage your account password, report bugs, sign out of your active session, or permanently delete your account.</p>
+            <p className="text-body text-text-sub">
+              Manage your account password, report bugs, sign out of your active session, or permanently delete your account.
+            </p>
 
             {/* Change Password Row */}
-            <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/75 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-body font-bold text-text-main flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-primary" />
+                  <Lock className="w-4 h-4 text-primary flex-shrink-0" />
                   Change Password
                 </span>
                 <span className="text-sm text-text-sub leading-normal">
@@ -328,7 +183,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setView("forgot-password")}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer flex-shrink-0"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer flex-shrink-0"
               >
                 <KeyRound className="w-4 h-4" />
                 Change Password
@@ -336,10 +191,10 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             {/* Report a Bug Row */}
-            <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/75 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-body font-bold text-text-main flex items-center gap-2">
-                  <Bug className="w-4 h-4 text-primary" />
+                  <Bug className="w-4 h-4 text-primary flex-shrink-0" />
                   Report a Bug
                 </span>
                 <span className="text-sm text-text-sub leading-normal">
@@ -348,7 +203,7 @@ export const SettingsPage: React.FC = () => {
               </div>
               <a
                 href="mailto:meera.ldrp.7@gmail.com?subject=ToxicLens%20AI%20-%20Bug%20Report&body=Describe%20the%20issue%20you%20encountered%3A%0A%0ASteps%20to%20reproduce%3A%0A1.%20%0A2.%20"
-                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 hover:text-primary transition-all cursor-pointer flex-shrink-0"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 hover:text-primary transition-all cursor-pointer flex-shrink-0"
               >
                 <Mail className="w-4 h-4" />
                 Report a Bug
@@ -356,10 +211,10 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             {/* Logout Session Row */}
-            <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/75 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-body font-bold text-text-main flex items-center gap-2">
-                  <LogOut className="w-4 h-4 text-primary" />
+                  <LogOut className="w-4 h-4 text-primary flex-shrink-0" />
                   Logout Session
                 </span>
                 <span className="text-sm text-text-sub leading-normal">
@@ -369,7 +224,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={logoutUser}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 hover:text-primary transition-all cursor-pointer flex-shrink-0"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 hover:text-primary transition-all cursor-pointer flex-shrink-0"
               >
                 <LogOut className="w-4 h-4" />
                 Logout Session
@@ -380,7 +235,7 @@ export const SettingsPage: React.FC = () => {
             <div className="p-4 rounded-xl border border-danger/25 bg-danger/[0.04] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-body font-bold text-danger flex items-center gap-2">
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-4 h-4 flex-shrink-0" />
                   Delete Account
                 </span>
                 <span className="text-sm text-text-sub leading-normal">
@@ -390,7 +245,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowDeleteModal(true)}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-danger/35 bg-danger/15 text-nav font-bold text-danger hover:bg-danger/25 transition-all cursor-pointer flex-shrink-0"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-danger/35 bg-danger/15 text-nav font-bold text-danger hover:bg-danger/25 transition-all cursor-pointer flex-shrink-0"
               >
                 <Trash2 className="w-4 h-4" />
                 Delete Account
@@ -401,10 +256,10 @@ export const SettingsPage: React.FC = () => {
 
         {/* ABOUT TOXICLENS AI */}
         <div className="lg:col-span-12">
-          <GlassCard className="p-6 text-left flex flex-col gap-5">
+          <GlassCard className="p-5 sm:p-6 text-left flex flex-col gap-5">
             <div className="flex flex-col gap-1">
               <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
-                <Info className="w-5 h-5 text-primary" />
+                <Info className="w-5 h-5 text-primary flex-shrink-0" />
                 About ToxicLens AI
               </h3>
               <p className="text-body text-text-sub leading-relaxed">
@@ -413,9 +268,9 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-primary" />
+                  <Sparkles className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Core Purpose
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -423,9 +278,9 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <GraduationCap className="w-3.5 h-3.5 text-primary" />
+                  <GraduationCap className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Developer &amp; Academic Context
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -438,10 +293,10 @@ export const SettingsPage: React.FC = () => {
 
         {/* PRIVACY POLICY */}
         <div className="lg:col-span-12">
-          <GlassCard className="p-6 text-left flex flex-col gap-5">
+          <GlassCard className="p-5 sm:p-6 text-left flex flex-col gap-5">
             <div className="flex flex-col gap-1">
               <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
-                <Lock className="w-5 h-5 text-primary" />
+                <Lock className="w-5 h-5 text-primary flex-shrink-0" />
                 Privacy Policy
               </h3>
               <p className="text-body text-text-sub leading-relaxed">
@@ -450,9 +305,9 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-primary" />
+                  <User className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Account Information Storage &amp; Use
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -460,9 +315,9 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-primary" />
+                  <FileText className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Submitted Text &amp; Uploaded Images
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -470,9 +325,9 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <UserCircle className="w-3.5 h-3.5 text-primary" />
+                  <UserCircle className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Profile Information &amp; Isolation
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -480,9 +335,9 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-primary" />
+                  <Shield className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Managing Profile &amp; Deleting Your Account
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -495,11 +350,11 @@ export const SettingsPage: React.FC = () => {
 
         {/* TERMS & CONDITIONS */}
         <div className="lg:col-span-12">
-          <GlassCard className="p-6 text-left flex flex-col gap-5">
+          <GlassCard className="p-5 sm:p-6 text-left flex flex-col gap-5">
             <div className="flex flex-col gap-2">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
-                  <FileCheck className="w-5 h-5 text-primary" />
+                  <FileCheck className="w-5 h-5 text-primary flex-shrink-0" />
                   Terms &amp; Conditions
                 </h3>
                 <span className="text-label font-bold text-primary bg-primary/10 border border-primary/20 px-3 py-1 rounded-full self-start sm:self-auto">
@@ -512,9 +367,9 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <GraduationCap className="w-3.5 h-3.5 text-primary" />
+                  <GraduationCap className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Academic &amp; Educational Purpose
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -522,9 +377,9 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-primary" />
+                  <Shield className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Acceptable Use &amp; Platform Misuse
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -532,9 +387,9 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-primary" />
+                  <FileText className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Responsibility for Submitted Text &amp; Images
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -542,9 +397,9 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-primary" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   AI Detection Predictions Notice
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -552,9 +407,9 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-primary" />
+                  <Lock className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Account Security &amp; Responsibility
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -562,9 +417,9 @@ export const SettingsPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 flex flex-col gap-1.5">
                 <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
-                  <Trash2 className="w-3.5 h-3.5 text-primary" />
+                  <Trash2 className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                   Permanent Account Deletion
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
@@ -577,10 +432,10 @@ export const SettingsPage: React.FC = () => {
 
         {/* CONTACT SUPPORT */}
         <div className="lg:col-span-12">
-          <GlassCard className="p-6 text-left flex flex-col gap-5">
+          <GlassCard className="p-5 sm:p-6 text-left flex flex-col gap-5">
             <div className="flex flex-col gap-1">
               <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
-                <LifeBuoy className="w-5 h-5 text-primary" />
+                <LifeBuoy className="w-5 h-5 text-primary flex-shrink-0" />
                 Contact Support
               </h3>
               <p className="text-body text-text-sub leading-relaxed">
@@ -588,10 +443,10 @@ export const SettingsPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <a
                 href="mailto:meera.ldrp.7@gmail.com"
-                className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 hover:border-primary/40 hover:bg-primary/5 transition-all flex items-start gap-3.5 group"
+                className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 hover:border-primary/40 hover:bg-primary/5 transition-all flex items-start gap-3.5 group"
               >
                 <div className="p-2.5 rounded-lg border border-primary/20 bg-primary/10 text-primary flex-shrink-0">
                   <Mail className="w-5 h-5" />
@@ -614,7 +469,7 @@ export const SettingsPage: React.FC = () => {
                 href="https://www.linkedin.com/in/meera-sachchade/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 hover:border-primary/40 hover:bg-primary/5 transition-all flex items-start gap-3.5 group"
+                className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 hover:border-primary/40 hover:bg-primary/5 transition-all flex items-start gap-3.5 group"
               >
                 <div className="p-2.5 rounded-lg border border-primary/20 bg-primary/10 text-primary flex-shrink-0">
                   <svg
@@ -644,7 +499,7 @@ export const SettingsPage: React.FC = () => {
                 href="https://github.com/meerasachchade14-spec"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 hover:border-primary/40 hover:bg-primary/5 transition-all flex items-start gap-3.5 group"
+                className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/75 hover:border-primary/40 hover:bg-primary/5 transition-all flex items-start gap-3.5 group sm:col-span-2 lg:col-span-1"
               >
                 <div className="p-2.5 rounded-lg border border-primary/20 bg-primary/10 text-primary flex-shrink-0">
                   <svg
@@ -677,7 +532,10 @@ export const SettingsPage: React.FC = () => {
       {/* Permanent Account Deletion Confirmation Modal */}
       {showDeleteModal && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-slate-950/80 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-modal-title"
+          className="fixed inset-0 z-40 flex items-center justify-center p-4 sm:p-6 bg-slate-950/80 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]"
           onClick={() => {
             if (!isDeleting) setShowDeleteModal(false);
           }}
@@ -686,7 +544,7 @@ export const SettingsPage: React.FC = () => {
             className="w-full max-w-md"
             onClick={(e) => e.stopPropagation()}
           >
-            <GlassCard glow glowColor="danger" className="p-6 text-left relative flex flex-col gap-5">
+            <GlassCard glow glowColor="danger" className="p-5 sm:p-6 text-left relative flex flex-col gap-5">
               <button
                 type="button"
                 disabled={isDeleting}
@@ -697,12 +555,12 @@ export const SettingsPage: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 pr-8">
                 <div className="w-11 h-11 rounded-xl bg-danger/15 border border-danger/30 flex items-center justify-center text-danger flex-shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div className="flex flex-col">
-                  <h3 className="heading-card font-bold text-text-main">
+                  <h3 id="delete-account-modal-title" className="heading-card font-bold text-text-main">
                     Delete Account Permanently?
                   </h3>
                   <span className="text-label text-danger font-bold uppercase tracking-wider">
@@ -715,12 +573,12 @@ export const SettingsPage: React.FC = () => {
                 This action is permanent and cannot be undone. Deleting your account will permanently erase your user account, profile details, profile photo, and any pending OTP or password-reset records.
               </p>
 
-              <div className="flex justify-end gap-3 border-t border-glass pt-4">
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 border-t border-glass pt-4">
                 <button
                   type="button"
                   disabled={isDeleting}
                   onClick={() => setShowDeleteModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/25 transition-all cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/25 transition-all cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -728,7 +586,7 @@ export const SettingsPage: React.FC = () => {
                   type="button"
                   disabled={isDeleting}
                   onClick={handleConfirmDeleteAccount}
-                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-danger text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-danger text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <Trash2 className="w-4 h-4" />
                   {isDeleting ? "Deleting..." : "Confirm Delete"}

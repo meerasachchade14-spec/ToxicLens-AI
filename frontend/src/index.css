@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant light (&:where(.light, .light *));
 
 @theme {
   --color-primary: var(--primary);

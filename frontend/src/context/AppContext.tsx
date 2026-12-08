@@ -716,6 +716,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       >;
 
       if (!res.ok) {
+        if (res.status === 401 || res.status === 404) {
+          localStorage.removeItem("authToken");
+          localStorage.removeItem("user");
+          localStorage.removeItem("currentView");
+          setAuthToken(null);
+          setUser(null);
+          setView("login");
+        }
         showToast(
           (data.message as string) || "Unable to delete account.",
           "error"
@@ -727,6 +735,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.removeItem("user");
       localStorage.removeItem("currentView");
       localStorage.removeItem("history");
+      localStorage.removeItem("toxiclens_default_lang");
       setAuthToken(null);
       setUser(null);
       setHistory(initialHistory);

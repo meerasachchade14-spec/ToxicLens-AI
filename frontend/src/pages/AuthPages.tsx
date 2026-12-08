@@ -28,7 +28,7 @@ export const AuthPages: React.FC = () => {
   } = useApp();
 
   // Form states
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => user?.email || "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
@@ -519,10 +519,10 @@ export const AuthPages: React.FC = () => {
               currentView === "reset-password") && (
               <button
                 type="button"
-                onClick={() => setView("login")}
-                className="flex items-center gap-1 font-bold text-primary hover:underline mx-auto"
+                onClick={() => setView(user ? "settings" : "login")}
+                className="flex items-center gap-1 font-bold text-primary hover:underline mx-auto cursor-pointer"
               >
-                Return to Login
+                {user ? "Return to Settings" : "Return to Login"}
               </button>
             )}
           </div>

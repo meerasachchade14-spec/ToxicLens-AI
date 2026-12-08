@@ -58,10 +58,10 @@ function AppContent() {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-bg-base text-text-main">
+    <div className="flex flex-col lg:flex-row h-screen w-screen overflow-hidden bg-bg-base text-text-main">
       <Sidebar />
 
-      <div className="flex-1 flex flex-col min-w-0 bg-slate-950/25 light:bg-slate-50/25 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-950/25 light:bg-slate-50/25 overflow-hidden">
         {currentView === "dashboard" && <DashboardHome />}
         {currentView === "detection" && <TextDetection />}
         {currentView === "ocr" && <OcrDetection />}

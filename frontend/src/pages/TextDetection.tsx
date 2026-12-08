@@ -9,7 +9,13 @@ import {
 export const TextDetection: React.FC = () => {
   const { runMockTextAnalysis, showToast } = useApp();
   const [inputText, setInputText] = useState("");
-  const [selectedLang, setSelectedLang] = useState<"English" | "Hindi" | "Hinglish">("English");
+  const [selectedLang, setSelectedLang] = useState<"English" | "Hindi" | "Hinglish">(() => {
+    const saved = localStorage.getItem("toxiclens_default_lang");
+    if (saved === "English" || saved === "Hindi" || saved === "Hinglish") {
+      return saved;
+    }
+    return "English";
+  });
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [result, setResult] = useState<ScanRecord | null>(null);
