@@ -97,6 +97,8 @@ def serialize_profile(user):
 
     if isinstance(created_at, datetime):
         joined_date = created_at.date().isoformat()
+    elif isinstance(created_at, date):
+        joined_date = created_at.isoformat()
     else:
         joined_date = ""
 
@@ -121,7 +123,7 @@ def validate_avatar(avatar):
         return False, None
 
     match = re.fullmatch(
-        r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})",
+        r"data:image/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/]+={0,2})",
         avatar,
     )
     if not match:
@@ -140,14 +142,15 @@ def validate_avatar(avatar):
 
     is_png = (
         image_type == "png"
-        and image_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+        and image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
     )
     is_jpeg = (
-        image_type == "jpeg"
-        and image_bytes.startswith(b"\\xff\\xd8\\xff")
+        image_type in ("jpeg", "jpg")
+        and image_bytes.startswith(b"\xff\xd8\xff")
     )
     is_webp = (
         image_type == "webp"
+        and len(image_bytes) >= 12
         and image_bytes.startswith(b"RIFF")
         and image_bytes[8:12] == b"WEBP"
     )
@@ -178,6 +181,13 @@ def profile(request):
     if data is None:
         return response("Invalid request data", 400)
 
+    if "email" in data:
+        req_email = normalize_email(data.get("email", ""))
+        if not req_email or not is_valid_email(req_email):
+            return response("Please enter a valid email address", 400)
+        if req_email != normalize_email(user.get("email", "")):
+            return response("Email address cannot be changed", 400)
+
     name = data.get("name", user.get("name", ""))
     phone = data.get("phone", user.get("phone", ""))
     date_of_birth = data.get("dateOfBirth", user.get("dateOfBirth", ""))
@@ -192,11 +202,12 @@ def profile(request):
     if not isinstance(phone, str) or not phone.strip() or len(phone.strip()) > 20:
         return response("Please enter a valid phone number", 400)
 
-    if not isinstance(date_of_birth, str) or not date_of_birth:
+    if not isinstance(date_of_birth, str) or not date_of_birth.strip():
         return response("Date of birth is required", 400)
 
+    clean_dob = date_of_birth.strip()
     try:
-        parsed_dob = date.fromisoformat(date_of_birth)
+        parsed_dob = date.fromisoformat(clean_dob)
     except ValueError:
         return response("Please enter a valid date of birth", 400)
 
@@ -210,19 +221,28 @@ def profile(request):
             400,
         )
 
-    get_users().update_one(
+    result = get_users().update_one(
         {"_id": user["_id"]},
         {
             "$set": {
                 "name": name.strip(),
                 "phone": phone.strip(),
-                "dateOfBirth": date_of_birth,
+                "dateOfBirth": parsed_dob.isoformat(),
                 "avatar": clean_avatar,
-            }
+            },
+            "$unset": {
+                "age": "",
+            },
         },
     )
 
+    if result.matched_count == 0:
+        return response("User account not found", 404)
+
     updated_user = get_users().find_one({"_id": user["_id"]})
+    if not updated_user:
+        return response("User account not found", 404)
+
     return response(
         "Profile updated successfully",
         user=serialize_profile(updated_user),

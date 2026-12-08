@@ -27,6 +27,7 @@ export const ProfilePage: React.FC = () => {
   const [phone, setPhone] = useState(user?.phone || "");
   const [dateOfBirth, setDateOfBirth] = useState(user?.dateOfBirth || "");
   const [avatar, setAvatar] = useState(user?.avatar || "");
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -41,12 +42,24 @@ export const ProfilePage: React.FC = () => {
   if (!user) return null;
 
   const calculateAge = (dob: string): number | null => {
-    if (!dob) return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob);
+    if (!match) return null;
 
-    const birthDate = new Date(`${dob}T00:00:00`);
-    if (Number.isNaN(birthDate.getTime())) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const birthDate = new Date(year, month - 1, day);
 
-    const today = new Date();
+    if (
+      birthDate.getFullYear() !== year ||
+      birthDate.getMonth() !== month - 1 ||
+      birthDate.getDate() !== day
+    ) {
+      return null;
+    }
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     if (birthDate > today) return null;
 
     let age = today.getFullYear() - birthDate.getFullYear();
@@ -73,8 +86,14 @@ export const ProfilePage: React.FC = () => {
 
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      showToast("Please select a valid image file.", "error");
+    const allowedTypes = [
+      "image/png",
+      "image/jpeg",
+      "image/jpg",
+      "image/webp",
+    ];
+    if (!allowedTypes.includes(file.type)) {
+      showToast("Please select a PNG, JPG, or WEBP image file.", "error");
       e.target.value = "";
       return;
     }
@@ -110,6 +129,7 @@ export const ProfilePage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
 
     if (
       !name.trim() ||
@@ -125,20 +145,32 @@ export const ProfilePage: React.FC = () => {
       return;
     }
 
+    if (name.trim().length > 100) {
+      showToast("Name cannot exceed 100 characters.", "error");
+      return;
+    }
+
+    if (phone.trim().length > 20) {
+      showToast("Phone number cannot exceed 20 characters.", "error");
+      return;
+    }
+
     if (age === null || dateOfBirth > todayDate) {
       showToast("Please enter a valid date of birth.", "error");
       return;
     }
 
-    const saved = await updateUserProfile({
-      name: name.trim(),
-      phone: phone.trim(),
-      avatar,
-      dateOfBirth,
-    });
-
-    if (saved) {
-      setDateOfBirth(dateOfBirth);
+    setIsSaving(true);
+    try {
+      await updateUserProfile({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        avatar,
+        dateOfBirth,
+      });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -361,7 +393,7 @@ export const ProfilePage: React.FC = () => {
               Update User Details
             </h3>
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
@@ -464,10 +496,11 @@ export const ProfilePage: React.FC = () => {
               {/* SAVE BUTTON */}
               <button
                 type="submit"
-                className="flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer self-start mt-2"
+                disabled={isSaving}
+                className="flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer self-start mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <Check className="w-4 h-4" />
-                Save Profile Changes
+                {isSaving ? "Saving..." : "Save Profile Changes"}
               </button>
 
             </form>

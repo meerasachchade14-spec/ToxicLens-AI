@@ -113,6 +113,46 @@ const API_BASE_URL =
   (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "") +
   "/api/auth";
 
+const DASHBOARD_VIEWS: ViewType[] = [
+  "dashboard",
+  "detection",
+  "ocr",
+  "history",
+  "reports",
+  "profile",
+  "settings",
+  "admin",
+];
+
+interface BackendUser {
+  id?: string;
+  name: string;
+  email: string;
+  phone?: string;
+  dateOfBirth?: string;
+  role?: string;
+  avatar?: string;
+  joinedDate?: string;
+}
+
+const mapBackendUserToProfile = (
+  backendUser: BackendUser,
+  prev?: UserProfile | null
+): UserProfile => ({
+  name: backendUser.name || prev?.name || "",
+  email: backendUser.email || prev?.email || "",
+  phone: backendUser.phone ?? "",
+  dateOfBirth: backendUser.dateOfBirth ?? "",
+  role: backendUser.role === "admin" ? "Admin" : "Standard",
+  scanCount: prev?.scanCount ?? 0,
+  avatar: backendUser.avatar ?? "",
+  joinedDate:
+    backendUser.joinedDate ||
+    prev?.joinedDate ||
+    new Date().toISOString().split("T")[0],
+  achievements: prev?.achievements ?? [],
+});
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const initialHistory: ScanRecord[] = [
@@ -252,19 +292,37 @@ const initialAdminLogs: AdminLog[] = [
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
-  // No user is logged in when the application starts.
   const [user, setUser] = useState<UserProfile | null>(() => {
     const saved = localStorage.getItem("user");
     const savedToken = localStorage.getItem("authToken");
-    return saved && savedToken ? JSON.parse(saved) : null;
+    if (!saved || !savedToken) return null;
+    try {
+      return JSON.parse(saved) as UserProfile;
+    } catch {
+      localStorage.removeItem("user");
+      return null;
+    }
   });
 
   const [authToken, setAuthToken] = useState<string | null>(() =>
     localStorage.getItem("authToken")
   );
 
-  // Always start from the Landing Page.
-  const [currentView, setView] = useState<ViewType>("landing");
+  // Restore dashboard view when authenticated, otherwise start from Landing Page.
+  const [currentView, setView] = useState<ViewType>(() => {
+    const savedToken = localStorage.getItem("authToken");
+    const savedUser = localStorage.getItem("user");
+    const savedView = localStorage.getItem("currentView") as ViewType | null;
+    if (
+      savedToken &&
+      savedUser &&
+      savedView &&
+      DASHBOARD_VIEWS.includes(savedView)
+    ) {
+      return savedView;
+    }
+    return "landing";
+  });
 
   const [history, setHistory] = useState<ScanRecord[]>(() => {
     const saved = localStorage.getItem("history");
@@ -354,33 +412,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const backendUser = data.user as {
-      id?: string;
-      name: string;
-      email: string;
-      phone?: string;
-      dateOfBirth?: string;
-      role?: string;
-      avatar?: string;
-      joinedDate?: string;
-    };
+    const backendUser = data.user as BackendUser;
     const token = String(data.token);
 
     localStorage.setItem("authToken", token);
     setAuthToken(token);
-    setUser({
-      name: backendUser.name,
-      email: backendUser.email,
-      phone: backendUser.phone || "",
-      dateOfBirth: backendUser.dateOfBirth || "",
-      role: backendUser.role === "admin" ? "Admin" : "Standard",
-      scanCount: 0,
-      avatar: backendUser.avatar || "",
-      joinedDate:
-        backendUser.joinedDate ||
-        new Date().toISOString().split("T")[0],
-      achievements: [],
-    });
+    setUser(mapBackendUserToProfile(backendUser));
     setView("dashboard");
     showToast((data.message as string) || "Login successful", "success");
     addAdminLog("User Session Login");
@@ -389,6 +426,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logoutUser = () => {
     localStorage.removeItem("authToken");
+    localStorage.removeItem("user");
+    localStorage.removeItem("currentView");
     setAuthToken(null);
     setUser(null);
     setView("landing");
@@ -563,38 +602,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         >;
 
         if (!res.ok || !data.user || !isActive) {
-          if (res.status === 401 && isActive) {
+          if ((res.status === 401 || res.status === 404) && isActive) {
             localStorage.removeItem("authToken");
+            localStorage.removeItem("user");
             setAuthToken(null);
             setUser(null);
           }
           return;
         }
 
-        const backendUser = data.user as {
-          name: string;
-          email: string;
-          phone?: string;
-          dateOfBirth?: string;
-          role?: string;
-          avatar?: string;
-          joinedDate?: string;
-        };
+        const backendUser = data.user as BackendUser;
 
-        setUser((prev) => {
-          if (!prev) return null;
-
-          return {
-            ...prev,
-            name: backendUser.name || prev.name,
-            email: backendUser.email || prev.email,
-            phone: backendUser.phone || "",
-            dateOfBirth: backendUser.dateOfBirth || "",
-            avatar: backendUser.avatar || "",
-            role: backendUser.role === "admin" ? "Admin" : "Standard",
-            joinedDate: backendUser.joinedDate || prev.joinedDate,
-          };
-        });
+        setUser((prev) => mapBackendUserToProfile(backendUser, prev));
       } catch (error) {
         console.error("Profile fetch error:", error);
       }
@@ -616,18 +635,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     try {
+      const payload: Record<string, unknown> = {
+        name: profileData.name,
+        phone: profileData.phone,
+        avatar: profileData.avatar,
+        dateOfBirth: profileData.dateOfBirth,
+      };
+      if (profileData.email !== undefined) {
+        payload.email = profileData.email;
+      }
+
       const res = await fetch(`${API_BASE_URL}/profile/`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify({
-          name: profileData.name,
-          phone: profileData.phone,
-          avatar: profileData.avatar,
-          dateOfBirth: profileData.dateOfBirth,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = (await res.json().catch(() => ({}))) as Record<
@@ -636,6 +660,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       >;
 
       if (!res.ok || !data.user) {
+        if (res.status === 401) {
+          localStorage.removeItem("authToken");
+          localStorage.removeItem("user");
+          setAuthToken(null);
+          setUser(null);
+        }
         showToast(
           (data.message as string) || "Unable to update profile.",
           "error"
@@ -643,32 +673,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return false;
       }
 
-      const backendUser = data.user as {
-        name: string;
-        email: string;
-        phone?: string;
-        dateOfBirth?: string;
-        role?: string;
-        avatar?: string;
-        joinedDate?: string;
-      };
+      const backendUser = data.user as BackendUser;
 
-      setUser((prev) => {
-        if (!prev) return null;
+      setUser((prev) => mapBackendUserToProfile(backendUser, prev));
 
-        return {
-          ...prev,
-          name: backendUser.name || prev.name,
-          email: backendUser.email || prev.email,
-          phone: backendUser.phone || "",
-          dateOfBirth: backendUser.dateOfBirth || "",
-          avatar: backendUser.avatar || "",
-          role: backendUser.role === "admin" ? "Admin" : "Standard",
-          joinedDate: backendUser.joinedDate || prev.joinedDate,
-        };
-      });
-
-      showToast("Profile updated successfully!", "success");
+      showToast(
+        (data.message as string) || "Profile updated successfully!",
+        "success"
+      );
       return true;
     } catch (error) {
       console.error("Profile update error:", error);
