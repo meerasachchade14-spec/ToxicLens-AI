@@ -15,6 +15,8 @@ import {
   Camera,
   Trash2,
   Upload,
+  Lock,
+  FileText,
 } from "lucide-react";
 
 export const ProfilePage: React.FC = () => {
@@ -554,6 +556,63 @@ export const ProfilePage: React.FC = () => {
                 </div>
               ))}
 
+            </div>
+          </GlassCard>
+        </div>
+
+        {/* PRIVACY POLICY */}
+        <div className="lg:col-span-12">
+          <GlassCard className="p-6 text-left flex flex-col gap-5">
+            <div className="flex flex-col gap-1">
+              <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
+                <Lock className="w-5 h-5 text-primary" />
+                ToxicLens AI Privacy Policy
+              </h3>
+              <p className="text-body text-text-sub leading-relaxed">
+                ToxicLens AI is an academic AI-powered cyberbullying detection project designed to help identify potentially harmful text and screenshot content. This policy explains how information is actually stored, processed, and managed in the application.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-primary" />
+                  Account Information Storage &amp; Use
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  When you register and sign in, ToxicLens AI stores your name, email address, hashed password, verification status, role, and join date in MongoDB to authenticate your account. Short-lived hashed OTP records are stored temporarily in MongoDB and sent by email to verify registration and password resets. Signed JWT session tokens are kept in browser storage while you are logged in.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-primary" />
+                  Submitted Text &amp; Uploaded Images
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Text submitted in Text Detection is analyzed locally in your browser to classify toxicity indicators, severity, and categories, and scan history entries are saved in browser local storage. Screenshots selected in OCR Detection are previewed locally in the browser for text extraction workflows and are not permanently stored in MongoDB.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <UserCircle className="w-3.5 h-3.5 text-primary" />
+                  Profile Information &amp; Isolation
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Your saved profile details — full name, phone number, date of birth, and uploaded profile photo (PNG, JPG, or WEBP up to 2MB) — are stored on your own MongoDB user record. Age is calculated automatically from your date of birth in the interface and is not stored separately. Authenticated requests only access your own record, and your personal information must not be exposed to or altered by other users.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5 text-primary" />
+                  Managing Profile &amp; Deleting Your Account
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You can update your name, phone number, date of birth, and profile photo anytime on this Profile page (your email address remains read-only as your account identifier), or change your password via OTP verification in Settings. You may permanently delete your account from Settings; confirming deletion removes your MongoDB user account, profile data, and any pending OTP or password-reset records, and clears local session data.
+                </p>
+              </div>
             </div>
           </GlassCard>
         </div>
