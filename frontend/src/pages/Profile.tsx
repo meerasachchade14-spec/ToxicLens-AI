@@ -19,6 +19,8 @@ import {
   FileText,
   Info,
   GraduationCap,
+  FileCheck,
+  AlertTriangle,
 } from "lucide-react";
 
 export const ProfilePage: React.FC = () => {
@@ -650,6 +652,88 @@ export const ProfilePage: React.FC = () => {
                 </span>
                 <p className="text-sm text-text-sub leading-relaxed">
                   You can update your name, phone number, date of birth, and profile photo anytime on this Profile page (your email address remains read-only as your account identifier), or change your password via OTP verification in Settings. You may permanently delete your account from Settings; confirming deletion removes your MongoDB user account, profile data, and any pending OTP or password-reset records, and clears local session data.
+                </p>
+              </div>
+            </div>
+          </GlassCard>
+        </div>
+
+        {/* TERMS & CONDITIONS */}
+        <div className="lg:col-span-12">
+          <GlassCard className="p-6 text-left flex flex-col gap-5">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
+                  <FileCheck className="w-5 h-5 text-primary" />
+                  ToxicLens AI Terms &amp; Conditions
+                </h3>
+                <span className="text-label font-bold text-primary bg-primary/10 border border-primary/20 px-3 py-1 rounded-full self-start sm:self-auto">
+                  Terms Version 1.0
+                </span>
+              </div>
+              <p className="text-body text-text-sub leading-relaxed">
+                By creating an account or using ToxicLens AI, you agree to these terms governing the use of this academic cyberbullying detection platform.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <GraduationCap className="w-3.5 h-3.5 text-primary" />
+                  Academic &amp; Educational Purpose
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  ToxicLens AI is built as an academic final-year Computer Engineering project to demonstrate AI-assisted cyberbullying detection. It is provided for educational and evaluation purposes rather than as a commercial moderation or legal enforcement service.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5 text-primary" />
+                  Acceptable Use &amp; Platform Misuse
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You must use ToxicLens AI responsibly for legitimate content-safety analysis. You must not misuse the platform, attempt unauthorized access to other accounts, interfere with server operations, or submit abusive or harmful content intended to harass or exploit others.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-primary" />
+                  Responsibility for Submitted Text &amp; Images
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You are responsible for all text and screenshot images you submit or upload into ToxicLens AI, including ensuring that you have appropriate permission to analyze any conversation content you provide.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-primary" />
+                  AI Detection Predictions Notice
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  Classification outputs, toxicity scores, severity ratings, emotion tags, and safe rewrite suggestions are automated predictions and may not always be accurate. False positives or false negatives can occur, so results should be reviewed with human judgment.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-primary" />
+                  Account Security &amp; Responsibility
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You are responsible for safeguarding your login password, email OTP verification codes, and active browser sessions, as well as any actions taken using your authenticated account.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl border border-glass bg-slate-900/10 light:bg-slate-50/10 flex flex-col gap-1.5">
+                <span className="text-label font-bold text-text-sub uppercase tracking-wider flex items-center gap-1.5">
+                  <Trash2 className="w-3.5 h-3.5 text-primary" />
+                  Permanent Account Deletion
+                </span>
+                <p className="text-sm text-text-sub leading-relaxed">
+                  You may permanently delete your account at any time from Settings. Once confirmed, your user account, profile data, profile photo, and pending OTP or password-reset records are permanently removed from MongoDB, local session data is cleared, and the account cannot be restored.
                 </p>
               </div>
             </div>
