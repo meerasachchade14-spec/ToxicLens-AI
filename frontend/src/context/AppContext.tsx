@@ -545,6 +545,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("user");
+    localStorage.removeItem("currentView");
+    setAuthToken(null);
+    setUser(null);
+
     showToast(
       (data.message as string) || "Password reset successful",
       "success"

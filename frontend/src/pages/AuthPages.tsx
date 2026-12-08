@@ -15,6 +15,7 @@ import {
 
 export const AuthPages: React.FC = () => {
   const {
+    user,
     currentView,
     setView,
     loginUser,
@@ -78,6 +79,17 @@ export const AuthPages: React.FC = () => {
     } else if (currentView === "forgot-password") {
       if (!email.trim()) {
         showToast("Please fill out all fields", "error");
+        return;
+      }
+
+      if (
+        user &&
+        email.trim().toLowerCase() !== user.email.trim().toLowerCase()
+      ) {
+        showToast(
+          "Please enter your registered account email address.",
+          "error"
+        );
         return;
       }
 
@@ -178,12 +190,15 @@ export const AuthPages: React.FC = () => {
       <div className="absolute top-1/4 left-1/4 w-96 h-96 glow-blob-1 animate-pulse-slow -z-10" />
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 glow-blob-2 animate-pulse-slow -z-10" />
 
-      {/* Back to Home Button */}
+      {/* Back Button */}
       <button
-        onClick={() => setView("landing")}
+        onClick={() =>
+          setView(user && currentView !== "login" ? "settings" : "landing")
+        }
         className="absolute top-6 left-6 flex items-center gap-2 text-nav font-semibold text-text-sub hover:text-primary transition-colors border border-glass bg-surface-glass py-2 px-3.5 rounded-xl cursor-pointer"
       >
-        <ArrowLeft className="w-4 h-4" /> Back to Home
+        <ArrowLeft className="w-4 h-4" />{" "}
+        {user && currentView !== "login" ? "Back to Settings" : "Back to Home"}
       </button>
 
       <div className="w-full max-w-md">

@@ -4,7 +4,7 @@ import { useTheme } from "../context/ThemeContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
   Settings, KeyRound, Eye, EyeOff, Copy, Plus, Trash2,
-  Bell, Globe, Shield
+  Bell, Globe, Shield, Lock
 } from "lucide-react";
 
 interface ApiKey {
@@ -17,7 +17,7 @@ interface ApiKey {
 
 export const SettingsPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
-  const { showToast } = useApp();
+  const { showToast, setView } = useApp();
 
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([
     { id: "key-1", name: "Instagram Production Bot", key: "tl_live_d8a4f9011ba2cf99a1", created: "2026-05-14", revealed: false },
@@ -272,6 +272,28 @@ export const SettingsPage: React.FC = () => {
               <h3 className="heading-card font-bold text-text-main">Platform Security Credentials</h3>
             </div>
             <p className="text-body text-text-sub">Modify password rules, toggle multi-factor authenticator protocols (MFA), or purge active session tokens.</p>
+
+            {/* Change Password Row */}
+            <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="text-body font-bold text-text-main flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-primary" />
+                  Change Password
+                </span>
+                <span className="text-sm text-text-sub leading-normal">
+                  Verify your registered email with a 6-digit OTP to update your account password.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setView("forgot-password")}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer flex-shrink-0"
+              >
+                <KeyRound className="w-4 h-4" />
+                Change Password
+              </button>
+            </div>
+
             <div className="flex flex-wrap gap-2.5 mt-1">
               <button onClick={() => showToast("MFA enrollment setup initialized.", "info")} className="py-2 px-4 rounded-lg border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Configure MFA</button>
               <button onClick={() => showToast("Audit log session histories cleared.", "success")} className="py-2 px-4 rounded-lg border border-glass text-nav font-bold text-text-main hover:border-primary/20 transition-all cursor-pointer">Clear Session History</button>
