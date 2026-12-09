@@ -3,6 +3,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 
 export type ViewType =
   | "landing"
+  | "admin-portal"
   | "dashboard"
   | "detection"
   | "ocr"
@@ -144,7 +145,12 @@ const mapBackendUserToProfile = (
   email: backendUser.email || prev?.email || "",
   phone: backendUser.phone ?? "",
   dateOfBirth: backendUser.dateOfBirth ?? "",
-  role: backendUser.role === "admin" ? "Admin" : "Standard",
+  role:
+  backendUser.role?.toLowerCase() === "admin"
+    ? "Admin"
+    : backendUser.role?.toLowerCase() === "moderator"
+    ? "Moderator"
+    : "Standard",
   scanCount: prev?.scanCount ?? 0,
   avatar: backendUser.avatar ?? "",
   joinedDate:
