@@ -1,77 +1,45 @@
-
-import React from "react";
+import { ShieldCheck, ArrowLeft, LockKeyhole } from "lucide-react";
 import { useApp } from "../context/AppContext";
-import { GlassCard } from "../components/ui/GlassCard";
-import {
-  ShieldCheck,
-  Lock,
-  ArrowLeft,
-  LogIn,
-  ShieldAlert,
-} from "lucide-react";
 
-export const AdminPortal: React.FC = () => {
+const AdminPortal = () => {
   const { setView } = useApp();
 
   return (
-    <div className="min-h-screen bg-bg-base dot-grid flex items-center justify-center px-5 py-12">
-      <div className="absolute top-8 left-8">
+    <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center px-6">
+      <div className="w-full max-w-md rounded-2xl border border-indigo-500/20 bg-slate-900/80 p-8 text-center shadow-2xl">
+
+        <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-500/15">
+          <ShieldCheck size={34} className="text-indigo-400" />
+        </div>
+
+        <h1 className="text-3xl font-bold mb-3">
+          Admin Portal
+        </h1>
+
+        <p className="text-slate-400 mb-8">
+          Secure access to the ToxicLens AI administration panel.
+          Only authorized administrators can access the dashboard.
+        </p>
+
+        <button
+          onClick={() => setView("login")}
+          className="w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold transition hover:bg-indigo-500"
+        >
+          <LockKeyhole size={18} />
+          Admin Login
+        </button>
+
         <button
           onClick={() => setView("landing")}
-          className="flex items-center gap-2 text-text-sub hover:text-primary transition-colors font-semibold"
+          className="mt-5 flex w-full items-center justify-center gap-2 text-sm text-slate-400 transition hover:text-white"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft size={16} />
           Back to Home
         </button>
-      </div>
 
-      <div className="w-full max-w-lg">
-        <GlassCard className="p-8 md:p-10 text-center flex flex-col items-center gap-6">
-          <div className="w-20 h-20 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center">
-            <ShieldCheck className="w-10 h-10 text-primary" />
-          </div>
-
-          <div>
-            <span className="text-sm font-bold uppercase tracking-widest text-primary">
-              ToxicLens AI
-            </span>
-
-            <h1 className="heading-main font-extrabold text-text-main mt-3">
-              Admin Portal
-            </h1>
-
-            <p className="text-body text-text-sub mt-3 leading-relaxed">
-              Secure administrative access to the ToxicLens AI platform.
-              Only authorized administrators can access the admin dashboard.
-            </p>
-          </div>
-
-          <div className="w-full p-4 rounded-xl border border-glass bg-surface-glass flex items-center gap-3 text-left">
-            <Lock className="w-5 h-5 text-primary shrink-0" />
-            <div>
-              <p className="text-sm font-bold text-text-main">
-                Restricted Access
-              </p>
-              <p className="text-xs text-text-sub mt-1">
-                Administrator authentication is required.
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => setView("login")}
-            className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-white font-bold hover:opacity-90 transition-all shadow-lg shadow-primary/20"
-          >
-            <LogIn className="w-5 h-5" />
-            Admin Login
-          </button>
-
-          <p className="text-xs text-text-sub">
-            <ShieldAlert className="w-3.5 h-3.5 inline mr-1" />
-            Authorized administrators only.
-          </p>
-        </GlassCard>
       </div>
     </div>
   );
 };
+
+export default AdminPortal;
