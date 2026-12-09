@@ -1,3 +1,4 @@
+
 import React from "react";
 import { AppProvider, useApp } from "./context/AppContext";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -15,6 +16,7 @@ import { ReportsPage } from "./pages/Reports";
 import { ProfilePage } from "./pages/Profile";
 import { SettingsPage } from "./pages/Settings";
 import { AdminDashboard } from "./pages/AdminDashboard";
+import { AdminPortal } from "./pages/AdminPortal";
 
 function AppContent() {
   const { currentView, user, setView } = useApp();
@@ -49,11 +51,21 @@ function AppContent() {
     return <LandingPage />;
   }
 
+  // Public Admin Portal entry page
+  if (currentView === "admin-portal") {
+    return <AdminPortal />;
+  }
+
   if (isAuthView) {
     return <AuthPages />;
   }
 
   if (isDashboardView && !user) {
+    return <LandingPage />;
+  }
+
+  // Admin dashboard remains restricted to Admin role
+  if (currentView === "admin" && user?.role !== "Admin") {
     return <LandingPage />;
   }
 
