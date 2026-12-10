@@ -121,7 +121,13 @@ class AdminSecurityAndAuthTests(SimpleTestCase):
 
         dash_resp = self._get("/api/admin/dashboard/", token=token)
         self.assertEqual(dash_resp.status_code, 200)
-        self.assertEqual(dash_resp.json()["stats"]["adminCount"], 1)
+        dash_body = dash_resp.json()
+        self.assertEqual(dash_body["stats"]["totalUsers"], 3)
+        self.assertEqual(dash_body["stats"]["usersByRole"]["admin"], 1)
+        self.assertEqual(dash_body["stats"]["usersByRole"]["user"], 2)
+        self.assertEqual(dash_body["stats"]["totalTextAnalyses"], 0)
+        self.assertEqual(dash_body["stats"]["totalOcrAnalyses"], 0)
+        self.assertEqual(len(dash_body["recentRegistrations"]), 3)
 
         users_resp = self._get("/api/admin/users/", token=token)
         self.assertEqual(users_resp.status_code, 200)
@@ -132,8 +138,18 @@ class AdminSecurityAndAuthTests(SimpleTestCase):
             "/api/admin/verify/",
             "/api/admin/dashboard/",
             "/api/admin/users/",
+            f"/api/admin/users/{self.standard_user_id}/",
+            "/api/admin/reports/",
         ):
             self.assertEqual(self._get(path).status_code, 401)
+
+        self.assertEqual(
+            self._patch_json(
+                f"/api/admin/users/{self.standard_user_id}/status/",
+                {"isActive": False},
+            ).status_code,
+            401,
+        )
 
     def test_standard_user_denied_admin_access(self):
         login_resp = self._post_json(
@@ -147,6 +163,19 @@ class AdminSecurityAndAuthTests(SimpleTestCase):
         self.assertEqual(self._get("/api/admin/verify/", token=token).status_code, 403)
         self.assertEqual(self._get("/api/admin/dashboard/", token=token).status_code, 403)
         self.assertEqual(self._get("/api/admin/users/", token=token).status_code, 403)
+        self.assertEqual(
+            self._get(f"/api/admin/users/{self.standard_user_id}/", token=token).status_code,
+            403,
+        )
+        self.assertEqual(self._get("/api/admin/reports/", token=token).status_code, 403)
+        self.assertEqual(
+            self._patch_json(
+                f"/api/admin/users/{self.standard_user_id}/status/",
+                {"isActive": False},
+                token=token,
+            ).status_code,
+            403,
+        )
 
     def test_tampered_db_role_and_forged_jwt_denied_admin_access(self):
         # Rogue user has role='admin' in MongoDB, but email != meera.ldrp.7@gmail.com
@@ -531,3 +560,171 @@ class AdminSecurityAndAuthTests(SimpleTestCase):
             self._get("/api/admin/verify/", token=login_resp.json()["token"]).status_code,
             403,
         )
+
+    def test_admin_user_management_pagination_search_filter_detail_and_status(self):
+        admin_token = self._post_json(
+            "/api/auth/login/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "password": self.admin_password},
+        ).json()["token"]
+
+        # Pagination
+        p1 = self._get("/api/admin/users/?page=1&pageSize=2", token=admin_token)
+        self.assertEqual(p1.status_code, 200)
+        p1_body = p1.json()
+        self.assertEqual(len(p1_body["users"]), 2)
+        self.assertEqual(p1_body["pagination"]["totalItems"], 3)
+        self.assertEqual(p1_body["pagination"]["totalPages"], 2)
+        self.assertTrue(p1_body["pagination"]["hasNext"])
+        self.assertFalse(p1_body["pagination"]["hasPrev"])
+
+        p2 = self._get("/api/admin/users/?page=2&pageSize=2", token=admin_token)
+        self.assertEqual(p2.status_code, 200)
+        self.assertEqual(len(p2.json()["users"]), 1)
+        self.assertFalse(p2.json()["pagination"]["hasNext"])
+        self.assertTrue(p2.json()["pagination"]["hasPrev"])
+
+        # Search by name/email
+        search_resp = self._get("/api/admin/users/?search=standard", token=admin_token)
+        self.assertEqual(search_resp.status_code, 200)
+        self.assertEqual(len(search_resp.json()["users"]), 1)
+        self.assertEqual(search_resp.json()["users"][0]["email"], "standard@example.com")
+
+        # Role filter ensures tampered rogue user is NOT returned as admin
+        admin_filter = self._get("/api/admin/users/?role=admin", token=admin_token)
+        self.assertEqual(admin_filter.status_code, 200)
+        self.assertEqual(len(admin_filter.json()["users"]), 1)
+        self.assertEqual(
+            admin_filter.json()["users"][0]["email"], AUTHORIZED_ADMIN_EMAIL
+        )
+
+        # User detail excludes password_hash and returns activity summary
+        detail_resp = self._get(
+            f"/api/admin/users/{self.standard_user_id}/",
+            token=admin_token,
+        )
+        self.assertEqual(detail_resp.status_code, 200)
+        detail_body = detail_resp.json()
+        self.assertEqual(detail_body["user"]["email"], "standard@example.com")
+        self.assertNotIn("password_hash", detail_body["user"])
+        self.assertIn("totalLogins", detail_body["activity"])
+
+        # Deactivate standard user -> login and existing JWT rejected (403)
+        user_token = self._post_json(
+            "/api/auth/login/",
+            {"email": "standard@example.com", "password": self.user_password},
+        ).json()["token"]
+
+        deact = self._patch_json(
+            f"/api/admin/users/{self.standard_user_id}/status/",
+            {"isActive": False},
+            token=admin_token,
+        )
+        self.assertEqual(deact.status_code, 200)
+        self.assertFalse(deact.json()["user"]["isActive"])
+
+        self.assertEqual(
+            self._post_json(
+                "/api/auth/login/",
+                {"email": "standard@example.com", "password": self.user_password},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(self._get("/api/auth/profile/", token=user_token).status_code, 403)
+
+        # Reactivate standard user -> login restored
+        react = self._patch_json(
+            f"/api/admin/users/{self.standard_user_id}/status/",
+            {"isActive": True},
+            token=admin_token,
+        )
+        self.assertEqual(react.status_code, 200)
+        self.assertTrue(react.json()["user"]["isActive"])
+        self.assertEqual(
+            self._post_json(
+                "/api/auth/login/",
+                {"email": "standard@example.com", "password": self.user_password},
+            ).status_code,
+            200,
+        )
+
+        # Cannot deactivate the authorized admin
+        admin_doc = get_users().find_one({"email": AUTHORIZED_ADMIN_EMAIL})
+        self.assertEqual(
+            self._patch_json(
+                f"/api/admin/users/{admin_doc['_id']}/status/",
+                {"isActive": False},
+                token=admin_token,
+            ).status_code,
+            403,
+        )
+
+    def test_admin_dashboard_and_reports_real_mongodb_stats_and_date_filters(self):
+        # Insert real MongoDB analysis records spanning two different dates
+        now = datetime.now(timezone.utc)
+        old_date = now - timedelta(days=45)
+        get_db()["analyses"].insert_many([
+            {
+                "type": "text",
+                "isBullying": True,
+                "severity": "High",
+                "category": "Harassment",
+                "language": "English",
+                "created_at": now,
+            },
+            {
+                "type": "ocr",
+                "isBullying": False,
+                "severity": "Low",
+                "category": "Safe",
+                "language": "Hinglish",
+                "created_at": now,
+            },
+            {
+                "type": "text",
+                "isBullying": True,
+                "severity": "Extreme",
+                "category": "Threat",
+                "language": "Hindi",
+                "created_at": old_date,
+            },
+        ])
+
+        admin_token = self._post_json(
+            "/api/auth/login/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "password": self.admin_password},
+        ).json()["token"]
+
+        # Dashboard counts all real MongoDB records
+        dash = self._get("/api/admin/dashboard/", token=admin_token).json()
+        self.assertEqual(dash["stats"]["totalTextAnalyses"], 2)
+        self.assertEqual(dash["stats"]["totalOcrAnalyses"], 1)
+        self.assertEqual(dash["stats"]["totalAnalyses"], 3)
+
+        # Reports filtered to last 7d only include the 2 recent records
+        rep_7d = self._get("/api/admin/reports/?range=7d", token=admin_token)
+        self.assertEqual(rep_7d.status_code, 200)
+        rep_7d_body = rep_7d.json()
+        self.assertEqual(rep_7d_body["analysisStats"]["totalAnalyses"], 2)
+        self.assertEqual(rep_7d_body["analysisStats"]["textAnalyses"], 1)
+        self.assertEqual(rep_7d_body["analysisStats"]["ocrAnalyses"], 1)
+        self.assertEqual(rep_7d_body["analysisStats"]["bullyingCount"], 1)
+        self.assertEqual(rep_7d_body["analysisStats"]["safeCount"], 1)
+        self.assertGreaterEqual(
+            rep_7d_body["userActivitySummary"]["adminLoginsInPeriod"], 1
+        )
+
+        # Reports with range=all include all 3 records
+        rep_all = self._get("/api/admin/reports/?range=all", token=admin_token).json()
+        self.assertEqual(rep_all["analysisStats"]["totalAnalyses"], 3)
+        self.assertEqual(rep_all["analysisStats"]["textAnalyses"], 2)
+
+        # Custom date validation
+        bad_date = self._get(
+            "/api/admin/reports/?startDate=not-a-date", token=admin_token
+        )
+        self.assertEqual(bad_date.status_code, 400)
+        inverted = self._get(
+            "/api/admin/reports/?startDate=2026-12-10&endDate=2026-12-01",
+            token=admin_token,
+        )
+        self.assertEqual(inverted.status_code, 400)

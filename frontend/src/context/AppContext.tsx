@@ -108,6 +108,27 @@ interface AppContextType {
   markNotificationRead: (id: string) => void;
   addAdminLog: (action: string) => void;
   fetchAdminDashboard: () => Promise<AdminDashboardData | null>;
+  fetchAdminUsers: (params?: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    role?: string;
+    status?: string;
+  }) => Promise<AdminUsersPageData | null>;
+  fetchAdminUserDetail: (userId: string) => Promise<AdminUserDetailData | null>;
+  updateAdminUserRole: (
+    userId: string,
+    role: "user" | "moderator"
+  ) => Promise<AdminUserSummary | null>;
+  updateAdminUserStatus: (
+    userId: string,
+    isActive: boolean
+  ) => Promise<AdminUserSummary | null>;
+  fetchAdminReports: (params?: {
+    range?: string;
+    startDate?: string;
+    endDate?: string;
+  }) => Promise<AdminReportsData | null>;
   updateUserProfile: (profileData: Partial<UserProfile>) => Promise<boolean>;
   deleteUserAccount: () => Promise<boolean>;
 }
@@ -118,7 +139,10 @@ export interface AdminUserSummary {
   email: string;
   role: string;
   verified: boolean;
+  isActive: boolean;
   joinedDate: string;
+  createdAt?: string;
+  lastLoginAt?: string;
 }
 
 export interface AdminDashboardData {
@@ -126,11 +150,95 @@ export interface AdminDashboardData {
   stats: {
     totalUsers: number;
     verifiedUsers: number;
-    adminCount: number;
-    moderatorUsers: number;
-    standardUsers: number;
+    activeUsers: number;
+    inactiveUsers: number;
+    totalTextAnalyses: number;
+    totalOcrAnalyses: number;
+    totalAnalyses: number;
+    hasServerAnalysisRecords: boolean;
+    usersByRole: {
+      admin: number;
+      moderator: number;
+      user: number;
+    };
+    pendingRegistrations: number;
+    activePasswordResets: number;
   };
+  recentRegistrations: AdminUserSummary[];
+  auditLogs: AdminLog[];
+}
+
+export interface AdminUsersPageData {
   users: AdminUserSummary[];
+  pagination: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+}
+
+export interface AdminUserDetailData {
+  user: AdminUserSummary & {
+    phone: string;
+    dateOfBirth: string;
+    hasAvatar: boolean;
+  };
+  activity: {
+    totalLogins: number;
+    failedAdminAttempts: number;
+    hasPendingPasswordReset: boolean;
+    textAnalysesCount: number;
+    ocrAnalysesCount: number;
+  };
+  recentLogs: AdminLog[];
+}
+
+export interface AdminReportsData {
+  filters: {
+    range: string;
+    startDate: string | null;
+    endDate: string | null;
+  };
+  analysisStats: {
+    totalAnalyses: number;
+    textAnalyses: number;
+    ocrAnalyses: number;
+    bullyingCount: number;
+    safeCount: number;
+    bySeverity: Record<string, number>;
+    byCategory: Record<string, number>;
+    byLanguage: Record<string, number>;
+    dailyTrend: {
+      date: string;
+      text: number;
+      ocr: number;
+      bullying: number;
+      safe: number;
+    }[];
+    hasServerRecords: boolean;
+  };
+  userActivitySummary: {
+    totalRegisteredUsers: number;
+    newRegistrationsInPeriod: number;
+    verifiedUsers: number;
+    activeUsers: number;
+    inactiveUsers: number;
+    usersByRole: {
+      admin: number;
+      moderator: number;
+      user: number;
+    };
+    activeUsersInPeriod: number;
+    loginsInPeriod: number;
+    adminLoginsInPeriod: number;
+    failedAdminAttemptsInPeriod: number;
+    roleChangesInPeriod: number;
+    statusChangesInPeriod: number;
+    registrationTrend: { date: string; count: number }[];
+  };
   auditLogs: AdminLog[];
 }
 
@@ -731,17 +839,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [authToken]);
 
-  const fetchAdminDashboard = async (): Promise<AdminDashboardData | null> => {
+  const adminRequest = async (
+    path: string,
+    options: { method?: "GET" | "PATCH"; body?: Record<string, unknown> } = {}
+  ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> => {
     if (!authToken) {
-      return null;
+      return {
+        ok: false,
+        status: 401,
+        data: { message: "Authentication required" },
+      };
     }
 
     try {
-      const res = await fetch(`${ADMIN_API_BASE_URL}/dashboard/`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
+      const method = options.method || "GET";
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${authToken}`,
+      };
+      if (options.body) {
+        headers["Content-Type"] = "application/json";
+      }
+
+      const res = await fetch(`${ADMIN_API_BASE_URL}/${path}`, {
+        method,
+        headers,
+        body: options.body ? JSON.stringify(options.body) : undefined,
       });
 
       const data = (await res.json().catch(() => ({}))) as Record<
@@ -749,38 +871,166 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unknown
       >;
 
-      if (!res.ok || !data.user || !data.stats) {
-        if (res.status === 401) {
-          localStorage.removeItem("authToken");
-          localStorage.removeItem("user");
-          setAuthToken(null);
-          setUser(null);
-        } else if (res.status === 403) {
+      if (res.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        setUser(null);
+      } else if (res.status === 403) {
+        if (!path.startsWith("users/")) {
           setUser((prev) => (prev ? { ...prev, role: "Standard" } : null));
         }
-        return null;
       }
 
-      const verifiedProfile = mapBackendUserToProfile(data.user as BackendUser);
-      if (!isAuthorizedAdminUser(verifiedProfile)) {
-        return null;
-      }
-
-      setUser((prev) => mapBackendUserToProfile(data.user as BackendUser, prev));
-
-      return {
-        user: data.user as BackendUser,
-        stats: data.stats as AdminDashboardData["stats"],
-        users: (Array.isArray(data.users)
-          ? data.users
-          : []) as AdminUserSummary[],
-        auditLogs: (Array.isArray(data.auditLogs)
-          ? data.auditLogs
-          : []) as AdminLog[],
-      };
+      return { ok: res.ok, status: res.status, data };
     } catch {
+      return {
+        ok: false,
+        status: 0,
+        data: { message: "Unable to connect to server" },
+      };
+    }
+  };
+
+  const fetchAdminDashboard = async (): Promise<AdminDashboardData | null> => {
+    const { ok, data } = await adminRequest("dashboard/");
+    if (!ok || !data.user || !data.stats) {
       return null;
     }
+
+    const verifiedProfile = mapBackendUserToProfile(data.user as BackendUser);
+    if (!isAuthorizedAdminUser(verifiedProfile)) {
+      return null;
+    }
+
+    setUser((prev) => mapBackendUserToProfile(data.user as BackendUser, prev));
+
+    return {
+      user: data.user as BackendUser,
+      stats: data.stats as AdminDashboardData["stats"],
+      recentRegistrations: (Array.isArray(data.recentRegistrations)
+        ? data.recentRegistrations
+        : []) as AdminUserSummary[],
+      auditLogs: (Array.isArray(data.auditLogs)
+        ? data.auditLogs
+        : []) as AdminLog[],
+    };
+  };
+
+  const fetchAdminUsers = async (
+    params: {
+      page?: number;
+      pageSize?: number;
+      search?: string;
+      role?: string;
+      status?: string;
+    } = {}
+  ): Promise<AdminUsersPageData | null> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set("page", String(params.page));
+    if (params.pageSize) query.set("pageSize", String(params.pageSize));
+    if (params.search?.trim()) query.set("search", params.search.trim());
+    if (params.role && params.role !== "all") query.set("role", params.role);
+    if (params.status && params.status !== "all") {
+      query.set("status", params.status);
+    }
+
+    const qs = query.toString();
+    const { ok, data } = await adminRequest(`users/${qs ? `?${qs}` : ""}`);
+    if (!ok || !Array.isArray(data.users) || !data.pagination) {
+      return null;
+    }
+
+    return {
+      users: data.users as AdminUserSummary[],
+      pagination: data.pagination as AdminUsersPageData["pagination"],
+    };
+  };
+
+  const fetchAdminUserDetail = async (
+    userId: string
+  ): Promise<AdminUserDetailData | null> => {
+    const { ok, data } = await adminRequest(`users/${userId}/`);
+    if (!ok || !data.user || !data.activity) {
+      showToast((data.message as string) || "Unable to fetch user details", "error");
+      return null;
+    }
+
+    return {
+      user: data.user as AdminUserDetailData["user"],
+      activity: data.activity as AdminUserDetailData["activity"],
+      recentLogs: (Array.isArray(data.recentLogs)
+        ? data.recentLogs
+        : []) as AdminLog[],
+    };
+  };
+
+  const updateAdminUserRole = async (
+    userId: string,
+    role: "user" | "moderator"
+  ): Promise<AdminUserSummary | null> => {
+    const { ok, data } = await adminRequest(`users/${userId}/role/`, {
+      method: "PATCH",
+      body: { role },
+    });
+
+    if (!ok || !data.user) {
+      showToast((data.message as string) || "Unable to update user role", "error");
+      return null;
+    }
+
+    showToast((data.message as string) || "User role updated", "success");
+    return data.user as AdminUserSummary;
+  };
+
+  const updateAdminUserStatus = async (
+    userId: string,
+    isActive: boolean
+  ): Promise<AdminUserSummary | null> => {
+    const { ok, data } = await adminRequest(`users/${userId}/status/`, {
+      method: "PATCH",
+      body: { isActive },
+    });
+
+    if (!ok || !data.user) {
+      showToast((data.message as string) || "Unable to update account status", "error");
+      return null;
+    }
+
+    showToast((data.message as string) || "Account status updated", "success");
+    return data.user as AdminUserSummary;
+  };
+
+  const fetchAdminReports = async (
+    params: {
+      range?: string;
+      startDate?: string;
+      endDate?: string;
+    } = {}
+  ): Promise<AdminReportsData | null> => {
+    const query = new URLSearchParams();
+    if (params.startDate) query.set("startDate", params.startDate);
+    if (params.endDate) query.set("endDate", params.endDate);
+    if (!params.startDate && !params.endDate && params.range) {
+      query.set("range", params.range);
+    }
+
+    const qs = query.toString();
+    const { ok, data } = await adminRequest(`reports/${qs ? `?${qs}` : ""}`);
+    if (!ok || !data.analysisStats || !data.userActivitySummary) {
+      showToast((data.message as string) || "Unable to load reports", "error");
+      return null;
+    }
+
+    return {
+      filters: data.filters as AdminReportsData["filters"],
+      analysisStats: data.analysisStats as AdminReportsData["analysisStats"],
+      userActivitySummary:
+        data.userActivitySummary as AdminReportsData["userActivitySummary"],
+      auditLogs: (Array.isArray(data.auditLogs)
+        ? data.auditLogs
+        : []) as AdminLog[],
+    };
   };
 
   const updateUserProfile = async (
@@ -1066,6 +1316,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markNotificationRead,
         addAdminLog,
         fetchAdminDashboard,
+        fetchAdminUsers,
+        fetchAdminUserDetail,
+        updateAdminUserRole,
+        updateAdminUserStatus,
+        fetchAdminReports,
         updateUserProfile,
         deleteUserAccount,
       }}

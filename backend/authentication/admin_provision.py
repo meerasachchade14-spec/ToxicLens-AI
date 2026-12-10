@@ -74,6 +74,7 @@ def provision_authorized_admin(
             "email": AUTHORIZED_ADMIN_EMAIL,
             "role": "admin",
             "verified": True,
+            "is_active": True,
         }
         if not existing.get("name"):
             update_fields["name"] = name.strip() or "ToxicLens Admin"
@@ -100,6 +101,7 @@ def provision_authorized_admin(
             "dateOfBirth": "",
             "avatar": "",
             "verified": True,
+            "is_active": True,
             "created_at": datetime.now(timezone.utc),
         }
         users.insert_one(doc)

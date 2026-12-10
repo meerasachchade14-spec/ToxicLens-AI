@@ -107,6 +107,12 @@ def get_authenticated_user_and_payload(request):
         if not user:
             return None, None, response("User account not found", 404)
 
+        if user.get("is_active", True) is False:
+            return None, None, response(
+                "Your account has been deactivated. Please contact the administrator.",
+                403,
+            )
+
         return user, payload, None
 
     except (jwt.ExpiredSignatureError, jwt.InvalidTokenError, InvalidId):
@@ -249,6 +255,9 @@ def profile(request):
     if "verified" in data:
         return response("Verification status cannot be changed", 403)
 
+    if "is_active" in data or "isActive" in data:
+        return response("Account status cannot be changed", 403)
+
     if "email" in data:
         req_email = normalize_email(data.get("email", ""))
         if not req_email or not is_valid_email(req_email):
@@ -368,6 +377,9 @@ def register(request):
 
     if "verified" in data:
         return response("Verification status cannot be changed", 403)
+
+    if "is_active" in data or "isActive" in data:
+        return response("Account status cannot be changed", 403)
 
     valid, error = validate_register_fields(data)
     if not valid:
@@ -503,6 +515,7 @@ def verify_register_otp(request):
         "dateOfBirth": "",
         "avatar": "",
         "verified": True,
+        "is_active": True,
         "created_at": datetime.now(timezone.utc),
     }
 
@@ -559,21 +572,37 @@ def login(request):
             403,
         )
 
+    if user.get("is_active", True) is False:
+        return response(
+            "Your account has been deactivated. Please contact the administrator.",
+            403,
+        )
+
     if not user.get("password_hash") or not verify_password(
         password,
         user.get("password_hash", ""),
     ):
         return response("Incorrect password", 401)
 
+    now = datetime.now(timezone.utc)
+    get_users().update_one(
+        {"_id": user["_id"]},
+        {"$set": {"last_login_at": now}},
+    )
+
     token = create_jwt(user)
 
-    if is_authorized_admin_user(user):
-        record_audit_log(
-            email,
-            "Admin Session Login",
-            status="Success",
-            ip=get_client_ip(request),
-        )
+    action_label = (
+        "Admin Session Login"
+        if is_authorized_admin_user(user)
+        else "User Session Login"
+    )
+    record_audit_log(
+        email,
+        action_label,
+        status="Success",
+        ip=get_client_ip(request),
+    )
 
     return response(
         "Login successful",
