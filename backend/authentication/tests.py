@@ -361,3 +361,173 @@ class AdminSecurityAndAuthTests(SimpleTestCase):
         )
         self.assertEqual(new_login.status_code, 200)
         self.assertEqual(new_login.json()["user"]["role"], "admin")
+        self.assertEqual(
+            self._get("/api/admin/verify/", token=new_login.json()["token"]).status_code,
+            200,
+        )
+
+    @patch("authentication.views.send_otp_email", return_value=True)
+    @patch("authentication.views.generate_otp", return_value="246810")
+    def test_password_recovery_does_not_disclose_admin_status(
+        self, _mock_otp, _mock_email
+    ):
+        admin_fp = self._post_json(
+            "/api/auth/forgot-password/",
+            {"email": "  MEERA.LDRP.7@GMAIL.COM  "},
+        )
+        user_fp = self._post_json(
+            "/api/auth/forgot-password/",
+            {"email": "  standard@example.com  "},
+        )
+        self.assertEqual(admin_fp.status_code, user_fp.status_code)
+        self.assertEqual(admin_fp.json()["message"], user_fp.json()["message"])
+        self.assertNotIn("admin", admin_fp.content.decode().lower())
+
+        admin_vr = self._post_json(
+            "/api/auth/verify-reset-otp/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "otp": "246810"},
+        )
+        user_vr = self._post_json(
+            "/api/auth/verify-reset-otp/",
+            {"email": "standard@example.com", "otp": "246810"},
+        )
+        self.assertEqual(admin_vr.status_code, user_vr.status_code)
+        self.assertEqual(admin_vr.json(), user_vr.json())
+
+        admin_rp = self._post_json(
+            "/api/auth/reset-password/",
+            {
+                "email": AUTHORIZED_ADMIN_EMAIL,
+                "password": "AdminRecovered!1",
+                "confirmPassword": "AdminRecovered!1",
+            },
+        )
+        user_rp = self._post_json(
+            "/api/auth/reset-password/",
+            {
+                "email": "standard@example.com",
+                "password": "UserRecovered!1",
+                "confirmPassword": "UserRecovered!1",
+            },
+        )
+        self.assertEqual(admin_rp.status_code, user_rp.status_code)
+        self.assertEqual(admin_rp.json(), user_rp.json())
+
+        # Password recovery must not alter roles.
+        self.assertEqual(
+            get_users().find_one({"email": AUTHORIZED_ADMIN_EMAIL})["role"],
+            "admin",
+        )
+        self.assertEqual(
+            get_users().find_one({"email": "standard@example.com"})["role"],
+            "user",
+        )
+
+    @patch("authentication.views.send_otp_email", return_value=True)
+    @patch("authentication.views.generate_otp", return_value="777888")
+    def test_admin_password_recovery_enforces_otp_security_checks(
+        self, _mock_otp, _mock_email
+    ):
+        # Cannot reset password without initiating/verifying OTP.
+        bypass = self._post_json(
+            "/api/auth/reset-password/",
+            {
+                "email": AUTHORIZED_ADMIN_EMAIL,
+                "password": "BypassPassword!1",
+                "confirmPassword": "BypassPassword!1",
+            },
+        )
+        self.assertEqual(bypass.status_code, 403)
+
+        self.assertEqual(
+            self._post_json(
+                "/api/auth/forgot-password/",
+                {"email": AUTHORIZED_ADMIN_EMAIL},
+            ).status_code,
+            200,
+        )
+
+        # Cannot reset password before verify-reset-otp succeeds.
+        unverified_reset = self._post_json(
+            "/api/auth/reset-password/",
+            {
+                "email": AUTHORIZED_ADMIN_EMAIL,
+                "password": "BypassPassword!1",
+                "confirmPassword": "BypassPassword!1",
+            },
+        )
+        self.assertEqual(unverified_reset.status_code, 403)
+
+        # Wrong OTP attempts trigger lockout at OTP_MAX_ATTEMPTS.
+        for _ in range(settings.OTP_MAX_ATTEMPTS):
+            wrong = self._post_json(
+                "/api/auth/verify-reset-otp/",
+                {"email": AUTHORIZED_ADMIN_EMAIL, "otp": "000000"},
+            )
+            self.assertEqual(wrong.status_code, 400)
+
+        locked = self._post_json(
+            "/api/auth/verify-reset-otp/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "otp": "777888"},
+        )
+        self.assertEqual(locked.status_code, 429)
+
+        # Expired OTP is rejected.
+        self.assertEqual(
+            self._post_json(
+                "/api/auth/forgot-password/",
+                {"email": AUTHORIZED_ADMIN_EMAIL},
+            ).status_code,
+            200,
+        )
+        get_password_resets().update_one(
+            {"email": AUTHORIZED_ADMIN_EMAIL},
+            {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(minutes=1)}},
+        )
+        expired = self._post_json(
+            "/api/auth/verify-reset-otp/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "otp": "777888"},
+        )
+        self.assertEqual(expired.status_code, 400)
+
+    @patch("authentication.views.send_otp_email", return_value=True)
+    @patch("authentication.views.generate_otp", return_value="135790")
+    def test_normal_user_forgot_password_workflow_intact(
+        self, _mock_otp, _mock_email
+    ):
+        self.assertEqual(
+            self._post_json(
+                "/api/auth/forgot-password/",
+                {"email": "standard@example.com"},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._post_json(
+                "/api/auth/verify-reset-otp/",
+                {"email": "standard@example.com", "otp": "135790"},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._post_json(
+                "/api/auth/reset-password/",
+                {
+                    "email": "standard@example.com",
+                    "password": "NewStandardPass!1",
+                    "confirmPassword": "NewStandardPass!1",
+                },
+            ).status_code,
+            200,
+        )
+
+        login_resp = self._post_json(
+            "/api/auth/login/",
+            {"email": "standard@example.com", "password": "NewStandardPass!1"},
+        )
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertEqual(login_resp.json()["user"]["role"], "user")
+        self.assertEqual(
+            self._get("/api/admin/verify/", token=login_resp.json()["token"]).status_code,
+            403,
+        )
