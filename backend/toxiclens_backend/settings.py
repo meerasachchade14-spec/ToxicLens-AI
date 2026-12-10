@@ -17,6 +17,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "corsheaders",
     "authentication",
+    "admin_panel",
 ]
 
 MIDDLEWARE = [
@@ -66,10 +67,8 @@ MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017").strip()
 MONGO_DATABASE = os.getenv("MONGO_DATABASE", "toxiclens_ai").strip()
 
 # Authentication
-ADMIN_EMAIL = os.getenv(
-    "ADMIN_EMAIL",
-    "meera.ldrp.7@gmail.com",
-).strip().lower()
+AUTHORIZED_ADMIN_EMAIL = "meera.ldrp.7@gmail.com"
+ADMIN_EMAIL = AUTHORIZED_ADMIN_EMAIL
 
 JWT_SECRET = os.getenv("JWT_SECRET", SECRET_KEY)
 JWT_ALGORITHM = "HS256"

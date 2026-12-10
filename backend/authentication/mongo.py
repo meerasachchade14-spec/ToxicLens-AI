@@ -49,6 +49,10 @@ def get_password_resets():
     return get_db()["password_resets"]
 
 
+def get_admin_audit_logs():
+    return get_db()["admin_audit_logs"]
+
+
 def close_connection():
     global _client, _db
 

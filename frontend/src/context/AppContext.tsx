@@ -107,13 +107,50 @@ interface AppContextType {
   clearHistory: () => void;
   markNotificationRead: (id: string) => void;
   addAdminLog: (action: string) => void;
+  fetchAdminDashboard: () => Promise<AdminDashboardData | null>;
   updateUserProfile: (profileData: Partial<UserProfile>) => Promise<boolean>;
   deleteUserAccount: () => Promise<boolean>;
 }
 
-const API_BASE_URL =
-  (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "") +
-  "/api/auth";
+export interface AdminUserSummary {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  verified: boolean;
+  joinedDate: string;
+}
+
+export interface AdminDashboardData {
+  user: BackendUser;
+  stats: {
+    totalUsers: number;
+    verifiedUsers: number;
+    adminCount: number;
+    moderatorUsers: number;
+    standardUsers: number;
+  };
+  users: AdminUserSummary[];
+  auditLogs: AdminLog[];
+}
+
+export const AUTHORIZED_ADMIN_EMAIL = "meera.ldrp.7@gmail.com";
+
+export const isAuthorizedAdminUser = (
+  user: Pick<UserProfile, "email" | "role"> | null | undefined
+): boolean =>
+  Boolean(
+    user &&
+      user.role === "Admin" &&
+      user.email.trim().toLowerCase() === AUTHORIZED_ADMIN_EMAIL
+  );
+
+const BACKEND_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
+).replace(/\/$/, "");
+
+const API_BASE_URL = `${BACKEND_BASE_URL}/api/auth`;
+const ADMIN_API_BASE_URL = `${BACKEND_BASE_URL}/api/admin`;
 
 const DASHBOARD_VIEWS: ViewType[] = [
   "dashboard",
@@ -140,25 +177,33 @@ interface BackendUser {
 const mapBackendUserToProfile = (
   backendUser: BackendUser,
   prev?: UserProfile | null
-): UserProfile => ({
-  name: backendUser.name || prev?.name || "",
-  email: backendUser.email || prev?.email || "",
-  phone: backendUser.phone ?? "",
-  dateOfBirth: backendUser.dateOfBirth ?? "",
-  role:
-  backendUser.role?.toLowerCase() === "admin"
-    ? "Admin"
-    : backendUser.role?.toLowerCase() === "moderator"
-    ? "Moderator"
-    : "Standard",
-  scanCount: prev?.scanCount ?? 0,
-  avatar: backendUser.avatar ?? "",
-  joinedDate:
-    backendUser.joinedDate ||
-    prev?.joinedDate ||
-    new Date().toISOString().split("T")[0],
-  achievements: prev?.achievements ?? [],
-});
+): UserProfile => {
+  const email = backendUser.email || prev?.email || "";
+  const normalizedEmail = email.trim().toLowerCase();
+  const rawRole = backendUser.role?.trim().toLowerCase();
+
+  let mappedRole: UserProfile["role"] = "Standard";
+  if (rawRole === "admin" && normalizedEmail === AUTHORIZED_ADMIN_EMAIL) {
+    mappedRole = "Admin";
+  } else if (rawRole === "moderator") {
+    mappedRole = "Moderator";
+  }
+
+  return {
+    name: backendUser.name || prev?.name || "",
+    email,
+    phone: backendUser.phone ?? "",
+    dateOfBirth: backendUser.dateOfBirth ?? "",
+    role: mappedRole,
+    scanCount: prev?.scanCount ?? 0,
+    avatar: backendUser.avatar ?? "",
+    joinedDate:
+      backendUser.joinedDate ||
+      prev?.joinedDate ||
+      new Date().toISOString().split("T")[0],
+    achievements: prev?.achievements ?? [],
+  };
+};
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -326,6 +371,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       savedView &&
       DASHBOARD_VIEWS.includes(savedView)
     ) {
+      if (savedView === "admin") {
+        try {
+          const parsed = JSON.parse(savedUser) as UserProfile;
+          return isAuthorizedAdminUser(parsed) ? "admin" : "dashboard";
+        } catch {
+          return "landing";
+        }
+      }
       return savedView;
     }
     return "landing";
@@ -421,11 +474,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const backendUser = data.user as BackendUser;
     const token = String(data.token);
+    let mappedUser = mapBackendUserToProfile(backendUser);
+    let targetView: ViewType = "dashboard";
+
+    // After authentication, verify authorized Admin email and role with the backend.
+    if (isAuthorizedAdminUser(mappedUser)) {
+      try {
+        const verifyRes = await fetch(`${ADMIN_API_BASE_URL}/verify/`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        const verifyData = (await verifyRes.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        if (verifyRes.ok && verifyData.user) {
+          const verifiedProfile = mapBackendUserToProfile(
+            verifyData.user as BackendUser
+          );
+          if (isAuthorizedAdminUser(verifiedProfile)) {
+            mappedUser = verifiedProfile;
+            targetView = "admin";
+          } else {
+            mappedUser = { ...mappedUser, role: "Standard" };
+          }
+        } else {
+          mappedUser = { ...mappedUser, role: "Standard" };
+        }
+      } catch {
+        mappedUser = { ...mappedUser, role: "Standard" };
+      }
+    }
 
     localStorage.setItem("authToken", token);
     setAuthToken(token);
-    setUser(mapBackendUserToProfile(backendUser));
-    setView("dashboard");
+    setUser(mappedUser);
+    setView(targetView);
     showToast((data.message as string) || "Login successful", "success");
     addAdminLog("User Session Login");
     return true;
@@ -625,8 +711,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         const backendUser = data.user as BackendUser;
+        const mappedUser = mapBackendUserToProfile(backendUser);
 
         setUser((prev) => mapBackendUserToProfile(backendUser, prev));
+        if (!isAuthorizedAdminUser(mappedUser)) {
+          setView((prevView) =>
+            prevView === "admin" ? "dashboard" : prevView
+          );
+        }
       } catch (error) {
         console.error("Profile fetch error:", error);
       }
@@ -638,6 +730,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isActive = false;
     };
   }, [authToken]);
+
+  const fetchAdminDashboard = async (): Promise<AdminDashboardData | null> => {
+    if (!authToken) {
+      return null;
+    }
+
+    try {
+      const res = await fetch(`${ADMIN_API_BASE_URL}/dashboard/`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (!res.ok || !data.user || !data.stats) {
+        if (res.status === 401) {
+          localStorage.removeItem("authToken");
+          localStorage.removeItem("user");
+          setAuthToken(null);
+          setUser(null);
+        } else if (res.status === 403) {
+          setUser((prev) => (prev ? { ...prev, role: "Standard" } : null));
+        }
+        return null;
+      }
+
+      const verifiedProfile = mapBackendUserToProfile(data.user as BackendUser);
+      if (!isAuthorizedAdminUser(verifiedProfile)) {
+        return null;
+      }
+
+      setUser((prev) => mapBackendUserToProfile(data.user as BackendUser, prev));
+
+      return {
+        user: data.user as BackendUser,
+        stats: data.stats as AdminDashboardData["stats"],
+        users: (Array.isArray(data.users)
+          ? data.users
+          : []) as AdminUserSummary[],
+        auditLogs: (Array.isArray(data.auditLogs)
+          ? data.auditLogs
+          : []) as AdminLog[],
+      };
+    } catch {
+      return null;
+    }
+  };
 
   const updateUserProfile = async (
     profileData: Partial<UserProfile>
@@ -921,6 +1065,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearHistory,
         markNotificationRead,
         addAdminLog,
+        fetchAdminDashboard,
         updateUserProfile,
         deleteUserAccount,
       }}

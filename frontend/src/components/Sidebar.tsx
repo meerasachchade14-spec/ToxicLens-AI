@@ -1,6 +1,10 @@
 
 import React, { useState } from "react";
-import { useApp, type ViewType } from "../context/AppContext";
+import {
+  isAuthorizedAdminUser,
+  useApp,
+  type ViewType,
+} from "../context/AppContext";
 import { useTheme } from "../context/ThemeContext";
 import {
   LayoutDashboard,
@@ -235,7 +239,7 @@ export const Sidebar: React.FC = () => {
           </div>
         ))}
 
-        {user.role === "Admin" && (
+        {isAuthorizedAdminUser(user) && (
           <div>
             <p className="px-3 mb-2 text-[10px] font-extrabold tracking-[0.18em] text-text-sub/70">
               ADMINISTRATION

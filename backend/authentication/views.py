@@ -18,6 +18,7 @@ from .mongo import (
     get_users,
     get_pending_registrations,
     get_password_resets,
+    get_admin_audit_logs,
 )
 from .validators import (
     normalize_email,
@@ -35,6 +36,9 @@ from .utils import (
     hash_password,
     verify_password,
     create_jwt,
+    is_authorized_admin_email,
+    is_authorized_admin_user,
+    get_effective_role,
 )
 
 
@@ -59,12 +63,32 @@ def require_post(request):
     return None
 
 
-def get_authenticated_user(request):
-    """Return the MongoDB user belonging to the supplied Bearer JWT."""
+def get_client_ip(request):
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR", "") or "unknown"
+
+
+def record_audit_log(user_email, action, status="Success", ip="unknown"):
+    try:
+        get_admin_audit_logs().insert_one({
+            "timestamp": datetime.now(timezone.utc),
+            "user": normalize_email(user_email) or "anonymous",
+            "action": action,
+            "ip": ip or "unknown",
+            "status": status,
+        })
+    except Exception:
+        pass
+
+
+def get_authenticated_user_and_payload(request):
+    """Return the MongoDB user and decoded JWT payload for the supplied Bearer JWT."""
     auth_header = request.headers.get("Authorization", "")
 
     if not auth_header.startswith("Bearer "):
-        return None, response("Authentication required", 401)
+        return None, None, response("Authentication required", 401)
 
     token = auth_header.split(" ", 1)[1].strip()
 
@@ -77,19 +101,57 @@ def get_authenticated_user(request):
 
         user_id = payload.get("user_id")
         if not user_id:
-            return None, response("Invalid authentication token", 401)
+            return None, None, response("Invalid authentication token", 401)
 
         user = get_users().find_one({"_id": ObjectId(user_id)})
         if not user:
-            return None, response("User account not found", 404)
+            return None, None, response("User account not found", 404)
 
-        return user, None
+        return user, payload, None
 
     except (jwt.ExpiredSignatureError, jwt.InvalidTokenError, InvalidId):
-        return None, response(
+        return None, None, response(
             "Invalid or expired token. Please login again.",
             401,
         )
+
+
+def get_authenticated_user(request):
+    """Return the MongoDB user belonging to the supplied Bearer JWT."""
+    user, _, auth_error = get_authenticated_user_and_payload(request)
+    return user, auth_error
+
+
+def get_authenticated_admin(request):
+    """Verify JWT, live user record, authorized admin email, and admin role."""
+    user, payload, auth_error = get_authenticated_user_and_payload(request)
+    if auth_error:
+        return None, auth_error
+
+    token_email = normalize_email((payload or {}).get("email", ""))
+    token_role = str((payload or {}).get("role", "")).strip().lower()
+    db_email = normalize_email(user.get("email", ""))
+
+    is_valid_admin = (
+        is_authorized_admin_user(user)
+        and is_authorized_admin_email(token_email)
+        and token_email == db_email
+        and token_role == "admin"
+    )
+
+    if not is_valid_admin:
+        record_audit_log(
+            db_email or token_email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=get_client_ip(request),
+        )
+        return None, response(
+            "Admin access denied. Only the authorized administrator can access this resource.",
+            403,
+        )
+
+    return user, None
 
 
 def serialize_profile(user):
@@ -108,7 +170,7 @@ def serialize_profile(user):
         "email": user.get("email", ""),
         "phone": user.get("phone", ""),
         "dateOfBirth": user.get("dateOfBirth", ""),
-        "role": user.get("role", "user"),
+        "role": get_effective_role(user),
         "avatar": user.get("avatar", ""),
         "joinedDate": joined_date,
     }
@@ -180,6 +242,12 @@ def profile(request):
     data = get_request_data(request)
     if data is None:
         return response("Invalid request data", 400)
+
+    if "role" in data:
+        return response("Role cannot be changed", 403)
+
+    if "verified" in data:
+        return response("Verification status cannot be changed", 403)
 
     if "email" in data:
         req_email = normalize_email(data.get("email", ""))
@@ -259,6 +327,9 @@ def delete_account(request):
     if auth_error:
         return auth_error
 
+    if is_authorized_admin_email(user.get("email", "")):
+        return response("Authorized admin account cannot be deleted", 403)
+
     raw_email = user.get("email", "")
     normalized_email = normalize_email(raw_email)
     user_emails = [e for e in {raw_email, normalized_email} if e]
@@ -292,6 +363,12 @@ def register(request):
     if data is None:
         return response("Invalid request data", 400)
 
+    if "role" in data:
+        return response("Role cannot be changed", 403)
+
+    if "verified" in data:
+        return response("Verification status cannot be changed", 403)
+
     valid, error = validate_register_fields(data)
     if not valid:
         return response(error, 400)
@@ -301,7 +378,7 @@ def register(request):
     password = data["password"]
 
     # Admin email is reserved.
-    if email == settings.ADMIN_EMAIL:
+    if is_authorized_admin_email(email) or email == settings.ADMIN_EMAIL:
         return response(
             "This email is reserved for admin",
             403,
@@ -377,7 +454,7 @@ def verify_register_otp(request):
     if not email or not otp:
         return response("Please fill out all fields", 400)
 
-    if email == settings.ADMIN_EMAIL:
+    if is_authorized_admin_email(email) or email == settings.ADMIN_EMAIL:
         return response(
             "This email is reserved for admin",
             403,
@@ -489,6 +566,14 @@ def login(request):
         return response("Incorrect password", 401)
 
     token = create_jwt(user)
+
+    if is_authorized_admin_user(user):
+        record_audit_log(
+            email,
+            "Admin Session Login",
+            status="Success",
+            ip=get_client_ip(request),
+        )
 
     return response(
         "Login successful",

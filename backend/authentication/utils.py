@@ -7,6 +7,40 @@ import jwt
 from django.conf import settings
 from django.contrib.auth.hashers import make_password, check_password
 
+from .validators import normalize_email
+
+AUTHORIZED_ADMIN_EMAIL = getattr(
+    settings,
+    "AUTHORIZED_ADMIN_EMAIL",
+    "meera.ldrp.7@gmail.com",
+).strip().lower()
+
+
+def is_authorized_admin_email(email):
+    return normalize_email(email) == AUTHORIZED_ADMIN_EMAIL
+
+
+def is_authorized_admin_user(user):
+    if not isinstance(user, dict):
+        return False
+
+    email_ok = is_authorized_admin_email(user.get("email", ""))
+    role = str(user.get("role", "")).strip().lower()
+    verified = bool(user.get("verified", False))
+    return email_ok and role == "admin" and verified
+
+
+def get_effective_role(user):
+    if is_authorized_admin_user(user):
+        return "admin"
+
+    raw_role = str((user or {}).get("role", "user")).strip().lower()
+    if raw_role == "moderator":
+        return "moderator"
+
+    # Never grant admin role to any account other than the sole authorized admin.
+    return "user"
+
 
 def generate_otp():
     # Secure 6-digit OTP, including possible leading zeroes.
@@ -50,8 +84,8 @@ def create_jwt(user):
 
     payload = {
         "user_id": str(user["_id"]),
-        "email": user["email"],
-        "role": user.get("role", "user"),
+        "email": normalize_email(user["email"]),
+        "role": get_effective_role(user),
         "iat": now,
         "exp": now + timedelta(
             minutes=settings.JWT_EXPIRY_MINUTES

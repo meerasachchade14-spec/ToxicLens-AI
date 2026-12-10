@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from "react";
-import { useApp } from "../context/AppContext";
+import {
+  isAuthorizedAdminUser,
+  useApp,
+  type AdminDashboardData,
+} from "../context/AppContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
-  ShieldAlert, CheckCircle, XCircle, RefreshCw, Server
+  ShieldAlert, CheckCircle, XCircle, RefreshCw, Server, Users
 } from "lucide-react";
 
 interface FlaggedComment {
@@ -16,7 +20,49 @@ interface FlaggedComment {
 }
 
 export const AdminDashboard: React.FC = () => {
-  const { adminLogs, showToast } = useApp();
+  const {
+    user,
+    adminLogs,
+    showToast,
+    setView,
+    fetchAdminDashboard,
+  } = useApp();
+
+  const [isVerifying, setIsVerifying] = useState(true);
+  const [dashboardData, setDashboardData] =
+    useState<AdminDashboardData | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    const verifyAndLoad = async () => {
+      if (!isAuthorizedAdminUser(user)) {
+        if (active) {
+          showToast("Admin access denied.", "error");
+          setView(user ? "dashboard" : "landing");
+        }
+        return;
+      }
+
+      const data = await fetchAdminDashboard();
+      if (!active) return;
+
+      if (!data) {
+        showToast("Admin access denied by server.", "error");
+        setView(user ? "dashboard" : "landing");
+        return;
+      }
+
+      setDashboardData(data);
+      setIsVerifying(false);
+    };
+
+    verifyAndLoad();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [flaggedComments, setFlaggedComments] = useState<FlaggedComment[]>([
     { id: "FLG-809", user: "@toxic_spammer", source: "Instagram API", content: "You are absolute trash, literally go delete yourself.", severity: "Extreme", category: "Harassment", time: "10 mins ago" },
@@ -57,16 +103,37 @@ export const AdminDashboard: React.FC = () => {
     { name: "@x_troller_4", count: 15, severity: "High", color: "text-warning" },
   ];
 
+  if (isVerifying || !dashboardData) {
+    return (
+      <div className="flex-1 p-8 flex items-center justify-center">
+        <GlassCard className="p-8 text-center flex flex-col items-center gap-3">
+          <RefreshCw className="w-7 h-7 text-primary animate-spin" />
+          <p className="text-body font-semibold text-text-main">
+            Verifying administrator privileges...
+          </p>
+        </GlassCard>
+      </div>
+    );
+  }
+
+  const displayLogs =
+    dashboardData.auditLogs.length > 0 ? dashboardData.auditLogs : adminLogs;
+
   return (
     <div className="flex-1 p-8 overflow-y-auto max-h-screen">
       {/* Header */}
-      <div className="text-left mb-8">
-        <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
-          <ShieldAlert className="w-7 h-7 text-danger" /> Admin Control Panel
-        </h1>
-        <p className="text-body text-text-sub mt-1">
-          Root security dashboard. Manage pipeline telemetry load, investigate flagged platform interactions, and check high-risk user parameters.
-        </p>
+      <div className="text-left mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
+            <ShieldAlert className="w-7 h-7 text-danger" /> Admin Control Panel
+          </h1>
+          <p className="text-body text-text-sub mt-1">
+            Root security dashboard. Manage pipeline telemetry load, investigate flagged platform interactions, and check high-risk user parameters.
+          </p>
+        </div>
+        <div className="px-3.5 py-2 rounded-xl border border-success/30 bg-success/10 text-success text-xs font-bold">
+          Verified Admin: {dashboardData.user.email}
+        </div>
       </div>
 
       {/* Model telemetry parameters */}
@@ -173,6 +240,35 @@ export const AdminDashboard: React.FC = () => {
 
         {/* Right column: watchlist and audit logs */}
         <div className="lg:col-span-4 flex flex-col gap-6">
+          {/* Watchlist & Registered Users */}
+          <GlassCard className="p-6 text-left flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <h3 className="heading-card font-bold text-text-main flex items-center gap-2">
+                <Users className="w-4 h-4 text-primary" /> Registered Accounts
+              </h3>
+              <span className="text-xs font-mono font-bold text-primary bg-primary/10 border border-primary/20 px-2.5 py-1 rounded-lg">
+                {dashboardData.stats.totalUsers} total
+              </span>
+            </div>
+            <div className="flex flex-col gap-2.5 max-h-[220px] overflow-y-auto pr-1">
+              {dashboardData.users.map((u) => (
+                <div key={u.id} className="flex justify-between items-center text-sm p-3 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20 gap-2">
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-bold text-text-main truncate">{u.name || u.email}</span>
+                    <span className="text-label text-text-sub truncate">{u.email}</span>
+                  </div>
+                  <span className={`font-mono font-bold text-xs py-1 px-2.5 rounded-lg uppercase shrink-0 ${
+                    u.role === "admin"
+                      ? "bg-danger/15 border border-danger/30 text-danger"
+                      : "bg-primary/10 border border-primary/20 text-primary"
+                  }`}>
+                    {u.role}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </GlassCard>
+
           {/* Watchlist */}
           <GlassCard className="p-6 text-left flex flex-col gap-4">
             <h3 className="heading-card font-bold text-text-main">High Risk Watchlist</h3>
@@ -195,7 +291,7 @@ export const AdminDashboard: React.FC = () => {
           <GlassCard className="p-6 text-left flex flex-col gap-4 max-h-[420px] overflow-hidden">
             <h3 className="heading-card font-bold text-text-main">Audit Security Logs</h3>
             <div className="flex flex-col gap-3.5 overflow-y-auto pr-1">
-              {adminLogs.map((log) => (
+              {displayLogs.map((log) => (
                 <div key={log.id} className="text-left flex flex-col gap-0.5 border-b border-glass pb-2.5 last:border-b-0">
                   <div className="flex justify-between items-center text-sm">
                     <span className="font-bold text-text-main">{log.action}</span>

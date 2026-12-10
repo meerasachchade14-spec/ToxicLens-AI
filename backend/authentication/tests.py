@@ -1,0 +1,363 @@
+from datetime import datetime, timedelta, timezone
+import json
+from unittest.mock import patch
+
+import jwt
+from django.conf import settings
+from django.test import Client, SimpleTestCase, override_settings
+
+from authentication.admin_provision import (
+    provision_authorized_admin,
+    revoke_unauthorized_admins,
+)
+from authentication.mongo import (
+    close_connection,
+    get_db,
+    get_password_resets,
+    get_pending_registrations,
+    get_users,
+)
+from authentication.utils import AUTHORIZED_ADMIN_EMAIL, hash_password
+
+
+@override_settings(MONGO_DATABASE="toxiclens_ai_test_suite")
+class AdminSecurityAndAuthTests(SimpleTestCase):
+    def setUp(self):
+        close_connection()
+        self.client = Client()
+        db = get_db()
+        for name in db.list_collection_names():
+            db[name].delete_many({})
+
+        self.admin_password = "TestAdminPass!123"
+        self.user_password = "TestUserPass!123"
+
+        provision_authorized_admin(
+            password=self.admin_password,
+            name="Meera Admin",
+            reset_password=True,
+        )
+
+        self.standard_user_id = get_users().insert_one({
+            "name": "Standard User",
+            "email": "standard@example.com",
+            "password_hash": hash_password(self.user_password),
+            "role": "user",
+            "phone": "",
+            "dateOfBirth": "",
+            "avatar": "",
+            "verified": True,
+            "created_at": datetime.now(timezone.utc),
+        }).inserted_id
+
+        self.rogue_admin_id = get_users().insert_one({
+            "name": "Rogue Admin",
+            "email": "rogue@example.com",
+            "password_hash": hash_password(self.user_password),
+            "role": "admin",
+            "phone": "",
+            "dateOfBirth": "",
+            "avatar": "",
+            "verified": True,
+            "created_at": datetime.now(timezone.utc),
+        }).inserted_id
+
+    def tearDown(self):
+        db = get_db()
+        db.client.drop_database(settings.MONGO_DATABASE)
+        close_connection()
+
+    def _post_json(self, path, payload, token=None):
+        headers = {}
+        if token:
+            headers["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        return self.client.post(
+            path,
+            data=json.dumps(payload),
+            content_type="application/json",
+            **headers,
+        )
+
+    def _patch_json(self, path, payload, token=None):
+        headers = {}
+        if token:
+            headers["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        return self.client.patch(
+            path,
+            data=json.dumps(payload),
+            content_type="application/json",
+            **headers,
+        )
+
+    def _get(self, path, token=None):
+        headers = {}
+        if token:
+            headers["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        return self.client.get(path, **headers)
+
+    def _delete(self, path, token=None):
+        headers = {}
+        if token:
+            headers["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        return self.client.delete(path, **headers)
+
+    def test_authorized_admin_login_case_and_whitespace_insensitive(self):
+        resp = self._post_json(
+            "/api/auth/login/",
+            {
+                "email": "  MEERA.LDRP.7@GMAIL.COM  ",
+                "password": self.admin_password,
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertEqual(body["user"]["email"], AUTHORIZED_ADMIN_EMAIL)
+        self.assertEqual(body["user"]["role"], "admin")
+
+        token = body["token"]
+        verify_resp = self._get("/api/admin/verify/", token=token)
+        self.assertEqual(verify_resp.status_code, 200)
+        self.assertEqual(verify_resp.json()["user"]["email"], AUTHORIZED_ADMIN_EMAIL)
+
+        dash_resp = self._get("/api/admin/dashboard/", token=token)
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertEqual(dash_resp.json()["stats"]["adminCount"], 1)
+
+        users_resp = self._get("/api/admin/users/", token=token)
+        self.assertEqual(users_resp.status_code, 200)
+        self.assertEqual(len(users_resp.json()["users"]), 3)
+
+    def test_unauthenticated_admin_endpoints_rejected(self):
+        for path in (
+            "/api/admin/verify/",
+            "/api/admin/dashboard/",
+            "/api/admin/users/",
+        ):
+            self.assertEqual(self._get(path).status_code, 401)
+
+    def test_standard_user_denied_admin_access(self):
+        login_resp = self._post_json(
+            "/api/auth/login/",
+            {"email": "standard@example.com", "password": self.user_password},
+        )
+        self.assertEqual(login_resp.status_code, 200)
+        token = login_resp.json()["token"]
+        self.assertEqual(login_resp.json()["user"]["role"], "user")
+
+        self.assertEqual(self._get("/api/admin/verify/", token=token).status_code, 403)
+        self.assertEqual(self._get("/api/admin/dashboard/", token=token).status_code, 403)
+        self.assertEqual(self._get("/api/admin/users/", token=token).status_code, 403)
+
+    def test_tampered_db_role_and_forged_jwt_denied_admin_access(self):
+        # Rogue user has role='admin' in MongoDB, but email != meera.ldrp.7@gmail.com
+        login_resp = self._post_json(
+            "/api/auth/login/",
+            {"email": "rogue@example.com", "password": self.user_password},
+        )
+        self.assertEqual(login_resp.status_code, 200)
+        body = login_resp.json()
+        self.assertEqual(body["user"]["role"], "user")
+        token = body["token"]
+
+        decoded = jwt.decode(
+            token,
+            settings.JWT_SECRET,
+            algorithms=[settings.JWT_ALGORITHM],
+        )
+        self.assertEqual(decoded["role"], "user")
+
+        self.assertEqual(self._get("/api/admin/verify/", token=token).status_code, 403)
+        self.assertEqual(self._get("/api/admin/dashboard/", token=token).status_code, 403)
+
+        # Even a JWT signed with role='admin' for rogue_admin_id must be denied
+        forged_token = jwt.encode(
+            {
+                "user_id": str(self.rogue_admin_id),
+                "email": AUTHORIZED_ADMIN_EMAIL,
+                "role": "admin",
+                "iat": datetime.now(timezone.utc),
+                "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
+            },
+            settings.JWT_SECRET,
+            algorithm=settings.JWT_ALGORITHM,
+        )
+        self.assertEqual(
+            self._get("/api/admin/verify/", token=forged_token).status_code,
+            403,
+        )
+
+    def test_registration_and_profile_cannot_grant_admin(self):
+        reg_admin = self._post_json(
+            "/api/auth/register/",
+            {
+                "name": "Fake Admin",
+                "email": "  Meera.LDRP.7@gmail.com ",
+                "password": "Password123",
+                "agreeTerms": True,
+            },
+        )
+        self.assertEqual(reg_admin.status_code, 403)
+
+        reg_role = self._post_json(
+            "/api/auth/register/",
+            {
+                "name": "Normal Person",
+                "email": "newperson@example.com",
+                "password": "Password123",
+                "agreeTerms": True,
+                "role": "admin",
+            },
+        )
+        self.assertEqual(reg_role.status_code, 403)
+
+        verify_admin_otp = self._post_json(
+            "/api/auth/verify-register-otp/",
+            {"email": "  MEERA.LDRP.7@GMAIL.COM ", "otp": "123456"},
+        )
+        self.assertEqual(verify_admin_otp.status_code, 403)
+
+        user_login = self._post_json(
+            "/api/auth/login/",
+            {"email": "standard@example.com", "password": self.user_password},
+        )
+        user_token = user_login.json()["token"]
+
+        patch_role = self._patch_json(
+            "/api/auth/profile/",
+            {
+                "name": "Standard User",
+                "phone": "1234567890",
+                "dateOfBirth": "2000-01-01",
+                "avatar": "",
+                "role": "admin",
+            },
+            token=user_token,
+        )
+        self.assertEqual(patch_role.status_code, 403)
+
+    def test_admin_profile_works_and_admin_cannot_be_deleted(self):
+        admin_login = self._post_json(
+            "/api/auth/login/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "password": self.admin_password},
+        )
+        admin_token = admin_login.json()["token"]
+
+        patch_resp = self._patch_json(
+            "/api/auth/profile/",
+            {
+                "name": "Meera Sachchade",
+                "phone": "9999999999",
+                "dateOfBirth": "2002-01-01",
+                "avatar": "",
+            },
+            token=admin_token,
+        )
+        self.assertEqual(patch_resp.status_code, 200)
+        self.assertEqual(patch_resp.json()["user"]["role"], "admin")
+
+        del_admin = self._delete("/api/auth/delete-account/", token=admin_token)
+        self.assertEqual(del_admin.status_code, 403)
+
+        user_login = self._post_json(
+            "/api/auth/login/",
+            {"email": "standard@example.com", "password": self.user_password},
+        )
+        user_token = user_login.json()["token"]
+        del_user = self._delete("/api/auth/delete-account/", token=user_token)
+        self.assertEqual(del_user.status_code, 200)
+
+    def test_admin_role_endpoint_protections(self):
+        admin_token = self._post_json(
+            "/api/auth/login/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "password": self.admin_password},
+        ).json()["token"]
+
+        promote_admin = self._patch_json(
+            f"/api/admin/users/{self.standard_user_id}/role/",
+            {"role": "admin"},
+            token=admin_token,
+        )
+        self.assertEqual(promote_admin.status_code, 403)
+
+        admin_doc = get_users().find_one({"email": AUTHORIZED_ADMIN_EMAIL})
+        demote_self = self._patch_json(
+            f"/api/admin/users/{admin_doc['_id']}/role/",
+            {"role": "user"},
+            token=admin_token,
+        )
+        self.assertEqual(demote_self.status_code, 403)
+
+        set_mod = self._patch_json(
+            f"/api/admin/users/{self.standard_user_id}/role/",
+            {"role": "moderator"},
+            token=admin_token,
+        )
+        self.assertEqual(set_mod.status_code, 200)
+        self.assertEqual(set_mod.json()["user"]["role"], "moderator")
+
+    def test_revoke_unauthorized_admins_preserves_user_accounts(self):
+        revoked = revoke_unauthorized_admins()
+        self.assertEqual(revoked, ["rogue@example.com"])
+
+        rogue_after = get_users().find_one({"_id": self.rogue_admin_id})
+        self.assertIsNotNone(rogue_after)
+        self.assertEqual(rogue_after["role"], "user")
+
+        admin_after = get_users().find_one({"email": AUTHORIZED_ADMIN_EMAIL})
+        self.assertEqual(admin_after["role"], "admin")
+
+    @patch("authentication.views.send_otp_email", return_value=True)
+    @patch("authentication.views.generate_otp", return_value="654321")
+    def test_standard_registration_and_password_reset_otp_intact(
+        self, _mock_otp, _mock_email
+    ):
+        reg_resp = self._post_json(
+            "/api/auth/register/",
+            {
+                "name": "Fresh User",
+                "email": "fresh@example.com",
+                "password": "FreshPassword123",
+                "agreeTerms": True,
+            },
+        )
+        self.assertEqual(reg_resp.status_code, 200)
+
+        verify_resp = self._post_json(
+            "/api/auth/verify-register-otp/",
+            {"email": "fresh@example.com", "otp": "654321"},
+        )
+        self.assertEqual(verify_resp.status_code, 201)
+
+        # Admin password reset via existing OTP system works too
+        fp_resp = self._post_json(
+            "/api/auth/forgot-password/",
+            {"email": "  Meera.Ldrp.7@gmail.com  "},
+        )
+        self.assertEqual(fp_resp.status_code, 200)
+        self.assertIsNotNone(
+            get_password_resets().find_one({"email": AUTHORIZED_ADMIN_EMAIL})
+        )
+
+        vr_resp = self._post_json(
+            "/api/auth/verify-reset-otp/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "otp": "654321"},
+        )
+        self.assertEqual(vr_resp.status_code, 200)
+
+        new_pw = "UpdatedAdminPass!456"
+        rp_resp = self._post_json(
+            "/api/auth/reset-password/",
+            {
+                "email": AUTHORIZED_ADMIN_EMAIL,
+                "password": new_pw,
+                "confirmPassword": new_pw,
+            },
+        )
+        self.assertEqual(rp_resp.status_code, 200)
+
+        new_login = self._post_json(
+            "/api/auth/login/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "password": new_pw},
+        )
+        self.assertEqual(new_login.status_code, 200)
+        self.assertEqual(new_login.json()["user"]["role"], "admin")

@@ -1,6 +1,6 @@
 
 import React from "react";
-import { AppProvider, useApp } from "./context/AppContext";
+import { AppProvider, isAuthorizedAdminUser, useApp } from "./context/AppContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastContainer } from "./components/ui/Toast";
 import { Sidebar } from "./components/Sidebar";
@@ -16,7 +16,7 @@ import { ReportsPage } from "./pages/Reports";
 import { ProfilePage } from "./pages/Profile";
 import { SettingsPage } from "./pages/Settings";
 import { AdminDashboard } from "./pages/AdminDashboard";
-import { AdminPortal } from "./pages/AdminPortal";
+import AdminPortal from "./pages/AdminPortal";
 
 function AppContent() {
   const { currentView, user, setView } = useApp();
@@ -44,6 +44,10 @@ function AppContent() {
   React.useEffect(() => {
     if (isDashboardView && !user) {
       setView("landing");
+      return;
+    }
+    if (currentView === "admin" && user && !isAuthorizedAdminUser(user)) {
+      setView("dashboard");
     }
   }, [currentView, user, isDashboardView, setView]);
 
@@ -64,8 +68,8 @@ function AppContent() {
     return <LandingPage />;
   }
 
-  // Admin dashboard remains restricted to Admin role
-  if (currentView === "admin" && user?.role !== "Admin") {
+  // Admin dashboard remains restricted to the sole authorized Admin
+  if (currentView === "admin" && !isAuthorizedAdminUser(user)) {
     return <LandingPage />;
   }
 
@@ -81,7 +85,7 @@ function AppContent() {
         {currentView === "reports" && <ReportsPage />}
         {currentView === "profile" && <ProfilePage />}
         {currentView === "settings" && <SettingsPage />}
-        {currentView === "admin" && user?.role === "Admin" && (
+        {currentView === "admin" && isAuthorizedAdminUser(user) && (
           <AdminDashboard />
         )}
       </div>
