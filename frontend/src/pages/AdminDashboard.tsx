@@ -51,6 +51,7 @@ export const AdminDashboard: React.FC = () => {
   // User management state
   const [usersData, setUsersData] = useState<AdminUsersPageData | null>(null);
   const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -63,6 +64,7 @@ export const AdminDashboard: React.FC = () => {
   // Reports state
   const [reportsData, setReportsData] = useState<AdminReportsData | null>(null);
   const [reportsLoading, setReportsLoading] = useState(false);
+  const [reportsError, setReportsError] = useState<string | null>(null);
   const [reportRange, setReportRange] = useState("30d");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -70,15 +72,17 @@ export const AdminDashboard: React.FC = () => {
   const loadDashboard = useCallback(async () => {
     const data = await fetchAdminDashboard();
     if (!data) {
+      showToast("Unable to refresh dashboard statistics.", "error");
       return null;
     }
     setDashboardData(data);
     return data;
-  }, [fetchAdminDashboard]);
+  }, [fetchAdminDashboard, showToast]);
 
   const loadUsers = useCallback(
     async (targetPage = page) => {
       setUsersLoading(true);
+      setUsersError(null);
       try {
         const res = await fetchAdminUsers({
           page: targetPage,
@@ -89,6 +93,8 @@ export const AdminDashboard: React.FC = () => {
         });
         if (res) {
           setUsersData(res);
+        } else {
+          setUsersError("Unable to load users from server.");
         }
       } finally {
         setUsersLoading(false);
@@ -100,6 +106,7 @@ export const AdminDashboard: React.FC = () => {
   const loadReports = useCallback(
     async (opts?: { range?: string; start?: string; end?: string }) => {
       setReportsLoading(true);
+      setReportsError(null);
       try {
         const res = await fetchAdminReports({
           range: opts?.range ?? reportRange,
@@ -108,6 +115,8 @@ export const AdminDashboard: React.FC = () => {
         });
         if (res) {
           setReportsData(res);
+        } else {
+          setReportsError("Unable to load reports for the selected date filter.");
         }
       } finally {
         setReportsLoading(false);
@@ -146,19 +155,37 @@ export const AdminDashboard: React.FC = () => {
     return () => {
       active = false;
     };
+    // Run initial verification once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (!isVerifying && activeTab === "users") {
-      loadUsers(page);
-    }
-  }, [activeTab, isVerifying, page, roleFilter, statusFilter, userSearch]);
+    if (isVerifying || activeTab !== "users") return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        void loadUsers(page);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, isVerifying, loadUsers, page]);
 
   useEffect(() => {
-    if (!isVerifying && activeTab === "reports" && !reportsData) {
-      loadReports();
+    if (isVerifying || activeTab !== "reports" || reportsData || reportsError) {
+      return;
     }
-  }, [activeTab, isVerifying]);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        void loadReports();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, isVerifying, loadReports, reportsData, reportsError]);
 
   const handleViewUserDetail = async (userId: string) => {
     setDetailLoading(true);
@@ -512,6 +539,19 @@ export const AdminDashboard: React.FC = () => {
                 <RefreshCw className="w-5 h-5 animate-spin text-primary" />
                 <span>Loading users...</span>
               </div>
+            ) : usersError ? (
+              <div className="py-10 flex flex-col items-center justify-center gap-3 text-center">
+                <p className="text-body font-semibold text-danger">
+                  {usersError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void loadUsers(page)}
+                  className="px-4 py-2 rounded-xl border border-glass bg-surface-glass text-xs font-bold text-text-main hover:border-primary/40 cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
             ) : !usersData || usersData.users.length === 0 ? (
               <p className="py-10 text-center text-body text-text-sub">
                 No matching users found.
@@ -696,10 +736,32 @@ export const AdminDashboard: React.FC = () => {
             </form>
           </GlassCard>
 
-          {reportsLoading || !reportsData ? (
+          {reportsLoading ? (
             <GlassCard className="p-10 flex items-center justify-center gap-2 text-text-sub">
               <RefreshCw className="w-5 h-5 animate-spin text-primary" />
               <span>Loading real MongoDB reports...</span>
+            </GlassCard>
+          ) : reportsError || !reportsData ? (
+            <GlassCard className="p-10 flex flex-col items-center justify-center gap-3 text-center">
+              <p className="text-body font-semibold text-danger">
+                {reportsError || "Unable to load reports."}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void loadReports()}
+                  className="px-4 py-2 rounded-xl border border-glass bg-surface-glass text-xs font-bold text-text-main hover:border-primary/40 cursor-pointer"
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRangePreset("30d")}
+                  className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold cursor-pointer"
+                >
+                  Reset to Last 30d
+                </button>
+              </div>
             </GlassCard>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
