@@ -15,15 +15,22 @@ from authentication.mongo import (
 )
 from authentication.utils import (
     AUTHORIZED_ADMIN_EMAIL,
+    create_jwt,
     get_effective_role,
     is_authorized_admin_email,
+    is_authorized_admin_user,
+    verify_password,
 )
-from authentication.validators import normalize_email
+from authentication.validators import (
+    normalize_email,
+    validate_login_fields,
+)
 from authentication.views import (
     get_authenticated_admin,
     get_client_ip,
     get_request_data,
     record_audit_log,
+    require_post,
     response,
     serialize_profile,
 )
@@ -286,6 +293,118 @@ def _compute_role_counts(users_list):
         role = get_effective_role(u)
         counts[role] = counts.get(role, 0) + 1
     return counts
+
+
+@csrf_exempt
+def admin_login(request):
+    """Authenticate the sole authorized administrator and issue an admin JWT."""
+    method_error = require_post(request)
+    if method_error:
+        return method_error
+
+    data = get_request_data(request)
+    if data is None:
+        return response("Invalid request data", 400)
+
+    valid, error = validate_login_fields(data)
+    if not valid:
+        return response(error, 400)
+
+    email = normalize_email(data["email"])
+    password = data["password"]
+    client_ip = get_client_ip(request)
+
+    if not is_authorized_admin_email(email):
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return response(
+            "Admin access denied. Only the authorized administrator can access this endpoint.",
+            403,
+        )
+
+    user = get_users().find_one({"email": email})
+    if not user:
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return response("Admin account not found", 404)
+
+    if not user.get("verified", False):
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return response(
+            "Please verify your email before logging in",
+            403,
+        )
+
+    if user.get("is_active", True) is False:
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return response(
+            "Your account has been deactivated. Please contact the administrator.",
+            403,
+        )
+
+    if not is_authorized_admin_user(user):
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return response(
+            "Admin access denied. Only the authorized administrator can access this resource.",
+            403,
+        )
+
+    if not user.get("password_hash") or not verify_password(
+        password,
+        user.get("password_hash", ""),
+    ):
+        record_audit_log(
+            email,
+            "Admin Session Login",
+            status="Failed",
+            ip=client_ip,
+        )
+        return response("Incorrect password", 401)
+
+    now = datetime.now(timezone.utc)
+    get_users().update_one(
+        {"_id": user["_id"]},
+        {"$set": {"last_login_at": now}},
+    )
+
+    token = create_jwt(user)
+
+    record_audit_log(
+        email,
+        "Admin Session Login",
+        status="Success",
+        ip=client_ip,
+    )
+
+    return response(
+        "Login successful",
+        200,
+        token=token,
+        user=serialize_profile(user),
+    )
 
 
 @csrf_exempt

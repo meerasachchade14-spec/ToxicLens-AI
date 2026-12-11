@@ -800,3 +800,112 @@ class AdminPanelApiAndSecurityTests(SimpleTestCase):
             HTTP_AUTHORIZATION=f"Bearer {new_token}",
         )
         self.assertEqual(del_resp.status_code, 200)
+
+    def test_admin_login_endpoint_success_and_security(self):
+        # Method and payload validation
+        self.assertEqual(self._get("/api/admin/login/").status_code, 405)
+        self.assertEqual(
+            self.client.post(
+                "/api/admin/login/",
+                data="not-json",
+                content_type="application/json",
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self._post_json(
+                "/api/admin/login/",
+                {"email": "invalid-email", "password": self.admin_password},
+            ).status_code,
+            400,
+        )
+
+        # Reject non-admin accounts (standard, moderator, inactive, unknown, tampered DB role) with 403
+        get_users().insert_one({
+            "name": "Rogue Admin",
+            "email": "rogue.admin@example.com",
+            "password_hash": hash_password(self.user_password),
+            "role": "admin",
+            "phone": "",
+            "dateOfBirth": "",
+            "avatar": "",
+            "verified": True,
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        })
+        for candidate_email in (
+            "alice.standard@example.com",
+            "bob.mod@example.com",
+            "charlie.inactive@example.com",
+            "rogue.admin@example.com",
+            "nobody@example.com",
+        ):
+            resp = self._post_json(
+                "/api/admin/login/",
+                {"email": candidate_email, "password": self.user_password},
+            )
+            self.assertEqual(resp.status_code, 403, candidate_email)
+
+        # Wrong password for authorized admin returns 401
+        wrong_pw_resp = self._post_json(
+            "/api/admin/login/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "password": "WrongPassword!1"},
+        )
+        self.assertEqual(wrong_pw_resp.status_code, 401)
+
+        # Authorized admin login succeeds (case and whitespace insensitive) and matches normal login shape
+        before_login = get_users().find_one({"email": AUTHORIZED_ADMIN_EMAIL})
+        self.assertIsNone(before_login.get("last_login_at"))
+
+        login_resp = self._post_json(
+            "/api/admin/login/",
+            {
+                "email": "  MEERA.LDRP.7@GMAIL.COM  ",
+                "password": self.admin_password,
+            },
+        )
+        self.assertEqual(login_resp.status_code, 200)
+        body = login_resp.json()
+        self.assertEqual(set(body.keys()), {"message", "token", "user"})
+        self.assertEqual(body["message"], "Login successful")
+        self.assertEqual(body["user"]["email"], AUTHORIZED_ADMIN_EMAIL)
+        self.assertEqual(body["user"]["role"], "admin")
+
+        decoded = jwt.decode(
+            body["token"],
+            settings.JWT_SECRET,
+            algorithms=[settings.JWT_ALGORITHM],
+        )
+        self.assertEqual(decoded["email"], AUTHORIZED_ADMIN_EMAIL)
+        self.assertEqual(decoded["role"], "admin")
+
+        after_login = get_users().find_one({"email": AUTHORIZED_ADMIN_EMAIL})
+        self.assertIsNotNone(after_login.get("last_login_at"))
+
+        success_logs = get_admin_audit_logs().count_documents({
+            "user": AUTHORIZED_ADMIN_EMAIL,
+            "action": "Admin Session Login",
+            "status": "Success",
+        })
+        self.assertEqual(success_logs, 1)
+
+        self.assertEqual(
+            self._get("/api/admin/verify/", token=body["token"]).status_code,
+            200,
+        )
+
+        # Deactivated, unverified, or non-admin DB role on admin email rejected with 403
+        for tampered_fields in (
+            {"is_active": False},
+            {"is_active": True, "verified": False},
+            {"is_active": True, "verified": True, "role": "user"},
+        ):
+            get_users().update_one(
+                {"email": AUTHORIZED_ADMIN_EMAIL},
+                {"$set": tampered_fields},
+            )
+            tampered_resp = self._post_json(
+                "/api/admin/login/",
+                {"email": AUTHORIZED_ADMIN_EMAIL, "password": self.admin_password},
+            )
+            self.assertEqual(tampered_resp.status_code, 403, tampered_fields)
