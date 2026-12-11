@@ -86,6 +86,7 @@ interface AppContextType {
   showToast: (message: string, type?: "success" | "error" | "info") => void;
   removeToast: (id: string) => void;
   loginUser: (email: string, password: string) => Promise<boolean>;
+  loginAdminUser: (email: string, password: string) => Promise<boolean>;
   logoutUser: () => void;
   registerUser: (
     name: string,
@@ -622,6 +623,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setView(targetView);
     showToast((data.message as string) || "Login successful", "success");
     addAdminLog("User Session Login");
+    return true;
+  };
+
+  const loginAdminUser = async (
+    email: string,
+    password: string
+  ): Promise<boolean> => {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    let loginRes: Response;
+    let loginData: Record<string, unknown> = {};
+    try {
+      loginRes = await fetch(`${ADMIN_API_BASE_URL}/login/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      loginData = (await loginRes.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+    } catch {
+      showToast("Unable to reach authentication server", "error");
+      return false;
+    }
+
+    if (!loginRes.ok || !loginData.token || !loginData.user) {
+      showToast(
+        (loginData.message as string) || "Admin login failed",
+        "error"
+      );
+      return false;
+    }
+
+    const backendUser = loginData.user as BackendUser;
+    const token = String(loginData.token);
+    const returnedEmail = (backendUser.email || "").trim().toLowerCase();
+    const returnedRole = (backendUser.role || "").trim().toLowerCase();
+    const mappedUser = mapBackendUserToProfile(backendUser);
+
+    if (
+      normalizedEmail !== AUTHORIZED_ADMIN_EMAIL ||
+      returnedEmail !== AUTHORIZED_ADMIN_EMAIL ||
+      returnedRole !== "admin" ||
+      !isAuthorizedAdminUser(mappedUser)
+    ) {
+      showToast(
+        "Admin access denied. Only the authorized administrator can log in.",
+        "error"
+      );
+      return false;
+    }
+
+    let verifyRes: Response;
+    let verifyData: Record<string, unknown> = {};
+    try {
+      verifyRes = await fetch(`${ADMIN_API_BASE_URL}/verify/`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      verifyData = (await verifyRes.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+    } catch {
+      showToast("Unable to reach authentication server", "error");
+      return false;
+    }
+
+    if (!verifyRes.ok || !verifyData.user) {
+      showToast(
+        (verifyData.message as string) || "Admin verification failed",
+        "error"
+      );
+      return false;
+    }
+
+    const verifiedBackendUser = verifyData.user as BackendUser;
+    const verifiedEmail = (verifiedBackendUser.email || "").trim().toLowerCase();
+    const verifiedRole = (verifiedBackendUser.role || "").trim().toLowerCase();
+    const verifiedProfile = mapBackendUserToProfile(verifiedBackendUser);
+
+    if (
+      verifiedEmail !== AUTHORIZED_ADMIN_EMAIL ||
+      verifiedRole !== "admin" ||
+      !isAuthorizedAdminUser(verifiedProfile)
+    ) {
+      showToast(
+        "Admin access denied. Only the authorized administrator can access the dashboard.",
+        "error"
+      );
+      return false;
+    }
+
+    localStorage.setItem("authToken", token);
+    setAuthToken(token);
+    setUser(verifiedProfile);
+    setView("admin");
+    showToast((loginData.message as string) || "Login successful", "success");
+    addAdminLog("Admin Session Login");
     return true;
   };
 
@@ -1303,6 +1406,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast,
         removeToast,
         loginUser,
+        loginAdminUser,
         logoutUser,
         registerUser,
         verifyRegisterOtp,
