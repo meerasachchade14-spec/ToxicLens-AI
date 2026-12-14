@@ -22,7 +22,8 @@ const AdminPortal = () => {
         </p>
 
         <button
-          onClick={() => setView("login")}
+          type="button"
+          onClick={() => setView("admin-login")}
           className="w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold transition hover:bg-indigo-500"
         >
           <LockKeyhole size={18} />
@@ -30,6 +31,7 @@ const AdminPortal = () => {
         </button>
 
         <button
+          type="button"
           onClick={() => setView("landing")}
           className="mt-5 flex w-full items-center justify-center gap-2 text-sm text-slate-400 transition hover:text-white"
         >

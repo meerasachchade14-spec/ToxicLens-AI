@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 export type ViewType =
   | "landing"
   | "admin-portal"
+  | "admin-login"
   | "dashboard"
   | "detection"
   | "ocr"
