@@ -30,7 +30,7 @@ export const Sidebar: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  if (!user) return null;
+  if (!user || currentView === "admin") return null;
 
   const menuGroups = [
     {

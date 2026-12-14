@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Eye,
   FileText,
+  LogOut,
   RefreshCw,
   Scan,
   Search,
@@ -35,6 +36,7 @@ export const AdminDashboard: React.FC = () => {
     user,
     showToast,
     setView,
+    logoutUser,
     fetchAdminDashboard,
     fetchAdminUsers,
     fetchAdminUserDetail,
@@ -241,7 +243,7 @@ export const AdminDashboard: React.FC = () => {
 
   if (isVerifying || !dashboardData) {
     return (
-      <div className="flex-1 p-8 flex items-center justify-center">
+      <div className="flex-1 w-full h-full p-4 sm:p-6 md:p-8 flex items-center justify-center">
         <GlassCard className="p-8 text-center flex flex-col items-center gap-3">
           <RefreshCw className="w-7 h-7 text-primary animate-spin" />
           <p className="text-body font-semibold text-text-main">
@@ -255,22 +257,24 @@ export const AdminDashboard: React.FC = () => {
   const { stats, recentRegistrations, auditLogs } = dashboardData;
 
   return (
-    <div className="flex-1 p-6 md:p-8 overflow-y-auto max-h-screen">
+    <div className="flex-1 w-full h-full min-h-0 p-4 sm:p-6 md:p-8 overflow-y-auto">
       {/* Header */}
-      <div className="text-left mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <div className="text-left mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
           <h1 className="heading-main font-extrabold text-text-main flex items-center gap-2.5">
-            <ShieldAlert className="w-7 h-7 text-danger" /> Admin Control Panel
+            <ShieldAlert className="w-7 h-7 text-danger shrink-0" /> Admin Control Panel
           </h1>
           <p className="text-body text-text-sub mt-1">
             Real-time MongoDB platform statistics, user management, and date-filtered security reports.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="px-3.5 py-2 rounded-xl border border-success/30 bg-success/10 text-success text-xs font-bold flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4" />
-            Verified Admin: {dashboardData.user.email}
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto sm:justify-end">
+          <div className="px-3.5 py-2 rounded-xl border border-success/30 bg-success/10 text-success text-xs font-bold flex items-center gap-1.5 max-w-full">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              Verified Admin: {dashboardData.user.email}
+            </span>
           </div>
           <button
             type="button"
@@ -281,8 +285,19 @@ export const AdminDashboard: React.FC = () => {
             }}
             className="p-2.5 rounded-xl border border-glass bg-surface-glass text-text-sub hover:text-primary transition-colors cursor-pointer"
             title="Refresh data"
+            aria-label="Refresh admin data"
           >
             <RefreshCw className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={logoutUser}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-danger/30 bg-danger/10 text-danger hover:bg-danger/20 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            title="Logout"
+            aria-label="Logout"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span>Logout</span>
           </button>
         </div>
       </div>
@@ -929,7 +944,7 @@ export const AdminDashboard: React.FC = () => {
                 User Details
               </h3>
 
-              <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <div>
                   <span className="text-label text-text-sub block">Name</span>
                   <span className="font-bold text-text-main">
