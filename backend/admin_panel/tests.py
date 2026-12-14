@@ -1022,7 +1022,7 @@ class AdminPanelApiAndSecurityTests(SimpleTestCase):
         self.assertNotEqual(reset_doc.get("otp_hash"), "654321")
         self.assertFalse(reset_doc.get("verified"))
 
-        # 5. Lockout after OTP_MAX_ATTEMPTS wrong attempts
+        # 5. Incorrect OTP rejected & password reset remains blocked (lockout after OTP_MAX_ATTEMPTS)
         for _ in range(settings.OTP_MAX_ATTEMPTS):
             self.assertEqual(
                 self._post_json(
@@ -1030,6 +1030,17 @@ class AdminPanelApiAndSecurityTests(SimpleTestCase):
                     {"email": AUTHORIZED_ADMIN_EMAIL, "otp": "000000"},
                 ).status_code,
                 400,
+            )
+            self.assertEqual(
+                self._post_json(
+                    "/api/admin/reset-password/",
+                    {
+                        "email": AUTHORIZED_ADMIN_EMAIL,
+                        "password": "BlockedPassword!1",
+                        "confirmPassword": "BlockedPassword!1",
+                    },
+                ).status_code,
+                403,
             )
         self.assertEqual(
             self._post_json(
@@ -1039,7 +1050,7 @@ class AdminPanelApiAndSecurityTests(SimpleTestCase):
             429,
         )
 
-        # 6. Expired OTP is rejected
+        # 6. Expired OTP is rejected at both verify-reset-otp and reset-password
         self.assertEqual(
             self._post_json(
                 "/api/admin/forgot-password/",
@@ -1055,6 +1066,36 @@ class AdminPanelApiAndSecurityTests(SimpleTestCase):
             self._post_json(
                 "/api/admin/verify-reset-otp/",
                 {"email": AUTHORIZED_ADMIN_EMAIL, "otp": "654321"},
+            ).status_code,
+            400,
+        )
+
+        self.assertEqual(
+            self._post_json(
+                "/api/admin/forgot-password/",
+                {"email": AUTHORIZED_ADMIN_EMAIL},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._post_json(
+                "/api/admin/verify-reset-otp/",
+                {"email": AUTHORIZED_ADMIN_EMAIL, "otp": "654321"},
+            ).status_code,
+            200,
+        )
+        get_password_resets().update_one(
+            {"email": AUTHORIZED_ADMIN_EMAIL},
+            {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(minutes=1)}},
+        )
+        self.assertEqual(
+            self._post_json(
+                "/api/admin/reset-password/",
+                {
+                    "email": AUTHORIZED_ADMIN_EMAIL,
+                    "password": "ExpiredResetPass!1",
+                    "confirmPassword": "ExpiredResetPass!1",
+                },
             ).status_code,
             400,
         )
@@ -1133,5 +1174,9 @@ class AdminPanelApiAndSecurityTests(SimpleTestCase):
         self.assertEqual(new_login.status_code, 200)
         self.assertEqual(
             self._get("/api/admin/verify/", token=new_login.json()["token"]).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._get("/api/admin/dashboard/", token=new_login.json()["token"]).status_code,
             200,
         )
