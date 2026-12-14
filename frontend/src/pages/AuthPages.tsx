@@ -89,12 +89,9 @@ export const AuthPages: React.FC = () => {
       setAdminError("");
       setIsSubmitting(true);
       try {
-        const ok = await loginAdminUser(trimmedEmail, password);
-        if (!ok) {
-          setAdminError(
-            "Admin authentication failed. Only the authorized administrator can access the Admin Dashboard."
-          );
-        }
+        await loginAdminUser(trimmedEmail, password, (errorMessage) => {
+          setAdminError(errorMessage);
+        });
       } finally {
         setIsSubmitting(false);
       }

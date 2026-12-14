@@ -87,7 +87,11 @@ interface AppContextType {
   showToast: (message: string, type?: "success" | "error" | "info") => void;
   removeToast: (id: string) => void;
   loginUser: (email: string, password: string) => Promise<boolean>;
-  loginAdminUser: (email: string, password: string) => Promise<boolean>;
+  loginAdminUser: (
+    email: string,
+    password: string,
+    onError?: (message: string) => void
+  ) => Promise<boolean>;
   logoutUser: () => void;
   registerUser: (
     name: string,
@@ -629,9 +633,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const loginAdminUser = async (
     email: string,
-    password: string
+    password: string,
+    onError?: (message: string) => void
   ): Promise<boolean> => {
     const normalizedEmail = email.trim().toLowerCase();
+    const reportError = (msg: string) => {
+      showToast(msg, "error");
+      onError?.(msg);
+    };
 
     let loginRes: Response;
     let loginData: Record<string, unknown> = {};
@@ -646,15 +655,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unknown
       >;
     } catch {
-      showToast("Unable to reach authentication server", "error");
+      reportError("Unable to reach authentication server");
       return false;
     }
 
     if (!loginRes.ok || !loginData.token || !loginData.user) {
-      showToast(
-        (loginData.message as string) || "Admin login failed",
-        "error"
-      );
+      reportError((loginData.message as string) || "Admin login failed");
       return false;
     }
 
@@ -670,9 +676,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       returnedRole !== "admin" ||
       !isAuthorizedAdminUser(mappedUser)
     ) {
-      showToast(
-        "Admin access denied. Only the authorized administrator can log in.",
-        "error"
+      reportError(
+        "Admin access denied. Only the authorized administrator can log in."
       );
       return false;
     }
@@ -691,14 +696,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unknown
       >;
     } catch {
-      showToast("Unable to reach authentication server", "error");
+      reportError("Unable to reach authentication server");
       return false;
     }
 
     if (!verifyRes.ok || !verifyData.user) {
-      showToast(
-        (verifyData.message as string) || "Admin verification failed",
-        "error"
+      reportError(
+        (verifyData.message as string) || "Admin verification failed"
       );
       return false;
     }
@@ -713,9 +717,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       verifiedRole !== "admin" ||
       !isAuthorizedAdminUser(verifiedProfile)
     ) {
-      showToast(
-        "Admin access denied. Only the authorized administrator can access the dashboard.",
-        "error"
+      reportError(
+        "Admin access denied. Only the authorized administrator can access the dashboard."
       );
       return false;
     }

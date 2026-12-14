@@ -372,7 +372,19 @@ def admin_login(request):
             403,
         )
 
-    if not user.get("password_hash") or not verify_password(
+    if not user.get("password_hash"):
+        record_audit_log(
+            email,
+            "Admin Session Login",
+            status="Failed",
+            ip=client_ip,
+        )
+        return response(
+            "Admin password is not configured. Set it via manage.py provision_admin or Forgot Password OTP.",
+            401,
+        )
+
+    if not verify_password(
         password,
         user.get("password_hash", ""),
     ):

@@ -927,3 +927,15 @@ class AdminPanelApiAndSecurityTests(SimpleTestCase):
                 {"email": AUTHORIZED_ADMIN_EMAIL, "password": self.admin_password},
             )
             self.assertEqual(tampered_resp.status_code, 403, tampered_fields)
+
+        # Missing/empty password_hash returns a clear 401 configuration message
+        get_users().update_one(
+            {"email": AUTHORIZED_ADMIN_EMAIL},
+            {"$set": {"is_active": True, "verified": True, "role": "admin", "password_hash": ""}},
+        )
+        unconfigured_resp = self._post_json(
+            "/api/admin/login/",
+            {"email": AUTHORIZED_ADMIN_EMAIL, "password": self.admin_password},
+        )
+        self.assertEqual(unconfigured_resp.status_code, 401)
+        self.assertIn("not configured", unconfigured_resp.json()["message"].lower())
