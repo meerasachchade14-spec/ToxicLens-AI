@@ -24,6 +24,9 @@ export const AuthPages: React.FC = () => {
     setView,
     loginUser,
     loginAdminUser,
+    adminForgotPassword,
+    adminVerifyResetOtp,
+    adminResetPassword,
     registerUser,
     verifyRegisterOtp,
     forgotPassword,
@@ -46,12 +49,24 @@ export const AuthPages: React.FC = () => {
   const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [adminError, setAdminError] = useState("");
 
+  const isAdminAuthView =
+    currentView === "admin-login" ||
+    currentView === "admin-forgot-password" ||
+    currentView === "admin-otp" ||
+    currentView === "admin-reset-password";
+
   useEffect(() => {
     setAdminError("");
     setShowAdminPassword(false);
     if (currentView === "admin-login") {
       setEmail("");
       setPassword("");
+      setConfirmPassword("");
+      setOtp("");
+    } else if (currentView === "admin-forgot-password") {
+      setPassword("");
+      setConfirmPassword("");
+      setOtp("");
     }
   }, [currentView]);
 
@@ -92,6 +107,102 @@ export const AuthPages: React.FC = () => {
         await loginAdminUser(trimmedEmail, password, (errorMessage) => {
           setAdminError(errorMessage);
         });
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else if (currentView === "admin-forgot-password") {
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail) {
+        const msg = "Please enter the authorized admin email";
+        setAdminError(msg);
+        showToast(msg, "error");
+        return;
+      }
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        const msg = "Please enter a valid email address";
+        setAdminError(msg);
+        showToast(msg, "error");
+        return;
+      }
+
+      setAdminError("");
+      setIsSubmitting(true);
+      try {
+        const ok = await adminForgotPassword(trimmedEmail, (errorMessage) => {
+          setAdminError(errorMessage);
+        });
+        if (ok) {
+          setOtp("");
+          setView("admin-otp");
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else if (currentView === "admin-otp") {
+      if (otp.length !== 6) {
+        const msg = "OTP must be 6 digits";
+        setAdminError(msg);
+        showToast(msg, "error");
+        return;
+      }
+
+      setAdminError("");
+      setIsSubmitting(true);
+      try {
+        const ok = await adminVerifyResetOtp(
+          email.trim(),
+          otp,
+          (errorMessage) => {
+            setAdminError(errorMessage);
+          }
+        );
+        if (ok) {
+          setOtp("");
+          setPassword("");
+          setConfirmPassword("");
+          setView("admin-reset-password");
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else if (currentView === "admin-reset-password") {
+      if (!password || !confirmPassword) {
+        const msg = "Please fill out all fields";
+        setAdminError(msg);
+        showToast(msg, "error");
+        return;
+      }
+
+      if (password.length < 6) {
+        const msg = "Password must be at least 6 characters";
+        setAdminError(msg);
+        showToast(msg, "error");
+        return;
+      }
+
+      if (password !== confirmPassword) {
+        const msg = "Passwords do not match";
+        setAdminError(msg);
+        showToast(msg, "error");
+        return;
+      }
+
+      setAdminError("");
+      setIsSubmitting(true);
+      try {
+        const ok = await adminResetPassword(
+          email.trim(),
+          password,
+          confirmPassword,
+          (errorMessage) => {
+            setAdminError(errorMessage);
+          }
+        );
+        if (ok) {
+          setPassword("");
+          setConfirmPassword("");
+        }
       } finally {
         setIsSubmitting(false);
       }
@@ -215,7 +326,12 @@ export const AuthPages: React.FC = () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      if (otpPurpose === "register") {
+      if (currentView === "admin-otp") {
+        setAdminError("");
+        await adminForgotPassword(email.trim(), (errorMessage) => {
+          setAdminError(errorMessage);
+        });
+      } else if (otpPurpose === "register") {
         await registerUser(name, email, password, agreeTerms);
       } else {
         await forgotPassword(email);
@@ -238,6 +354,8 @@ export const AuthPages: React.FC = () => {
           setView(
             currentView === "admin-login"
               ? "admin-portal"
+              : isAdminAuthView
+              ? "admin-login"
               : user && currentView !== "login"
               ? "settings"
               : "landing"
@@ -248,6 +366,8 @@ export const AuthPages: React.FC = () => {
         <ArrowLeft className="w-4 h-4" />{" "}
         {currentView === "admin-login"
           ? "Back to Admin Portal"
+          : isAdminAuthView
+          ? "Back to Admin Login"
           : user && currentView !== "login"
           ? "Back to Settings"
           : "Back to Home"}
@@ -258,11 +378,11 @@ export const AuthPages: React.FC = () => {
           <div className="flex flex-col items-center gap-2 text-center mb-8">
             <div
               onClick={() =>
-                setView(currentView === "admin-login" ? "admin-portal" : "landing")
+                setView(isAdminAuthView ? "admin-portal" : "landing")
               }
               className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-primary to-secondary flex items-center justify-center shadow-lg shadow-primary/20 cursor-pointer"
             >
-              {currentView === "admin-login" ? (
+              {isAdminAuthView ? (
                 <ShieldCheck className="w-6 h-6 text-white" />
               ) : (
                 <ShieldAlert className="w-6 h-6 text-white" />
@@ -287,6 +407,39 @@ export const AuthPages: React.FC = () => {
                 </h2>
                 <p className="text-body text-text-sub">
                   Authorized administrator access only
+                </p>
+              </>
+            )}
+
+            {currentView === "admin-forgot-password" && (
+              <>
+                <h2 className="heading-section font-bold text-text-main">
+                  Admin Forgot Password
+                </h2>
+                <p className="text-body text-text-sub">
+                  Request a 6-digit reset OTP for the authorized administrator
+                </p>
+              </>
+            )}
+
+            {currentView === "admin-otp" && (
+              <>
+                <h2 className="heading-section font-bold text-text-main">
+                  Admin OTP Verification
+                </h2>
+                <p className="text-body text-text-sub">
+                  Enter the 6-digit security code sent to the admin email
+                </p>
+              </>
+            )}
+
+            {currentView === "admin-reset-password" && (
+              <>
+                <h2 className="heading-section font-bold text-text-main">
+                  Reset Admin Password
+                </h2>
+                <p className="text-body text-text-sub">
+                  Set a new password for the authorized administrator account
                 </p>
               </>
             )}
@@ -348,7 +501,7 @@ export const AuthPages: React.FC = () => {
           </div>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-            {currentView === "admin-login" && adminError && (
+            {isAdminAuthView && adminError && (
               <div
                 role="alert"
                 className="rounded-xl border border-danger/35 bg-danger/10 px-4 py-3 text-sm text-danger"
@@ -377,11 +530,15 @@ export const AuthPages: React.FC = () => {
 
             {(currentView === "login" ||
               currentView === "admin-login" ||
+              currentView === "admin-forgot-password" ||
               currentView === "register" ||
               currentView === "forgot-password") && (
               <div className="flex flex-col gap-1.5">
                 <label className="text-label font-bold uppercase tracking-wider text-text-sub">
-                  {currentView === "admin-login" ? "Admin Email" : "Email Address"}
+                  {currentView === "admin-login" ||
+                  currentView === "admin-forgot-password"
+                    ? "Admin Email"
+                    : "Email Address"}
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
@@ -393,7 +550,8 @@ export const AuthPages: React.FC = () => {
                       if (adminError) setAdminError("");
                     }}
                     placeholder={
-                      currentView === "admin-login"
+                      currentView === "admin-login" ||
+                      currentView === "admin-forgot-password"
                         ? "Enter authorized admin email"
                         : "you@example.com"
                     }
@@ -458,10 +616,22 @@ export const AuthPages: React.FC = () => {
                     </button>
                   )}
                 </div>
+
+                {currentView === "admin-login" && (
+                  <div className="flex justify-end mt-1">
+                    <button
+                      type="button"
+                      onClick={() => setView("admin-forgot-password")}
+                      className="text-sm font-semibold text-primary hover:underline cursor-pointer"
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
-            {currentView === "otp" && (
+            {(currentView === "otp" || currentView === "admin-otp") && (
               <div className="flex flex-col gap-1.5">
                 <label className="text-label font-bold uppercase tracking-wider text-text-sub">
                   Verification Code
@@ -472,9 +642,10 @@ export const AuthPages: React.FC = () => {
                     type="text"
                     maxLength={6}
                     value={otp}
-                    onChange={(e) =>
-                      setOtp(e.target.value.replace(/\D/g, ""))
-                    }
+                    onChange={(e) => {
+                      setOtp(e.target.value.replace(/\D/g, ""));
+                      if (adminError) setAdminError("");
+                    }}
                     placeholder="123456"
                     className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-body tracking-[0.5em] text-center font-mono font-bold"
                   />
@@ -494,7 +665,8 @@ export const AuthPages: React.FC = () => {
               </div>
             )}
 
-            {currentView === "reset-password" && (
+            {(currentView === "reset-password" ||
+              currentView === "admin-reset-password") && (
               <>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-label font-bold uppercase tracking-wider text-text-sub">
@@ -503,12 +675,40 @@ export const AuthPages: React.FC = () => {
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
                     <input
-                      type="password"
+                      type={
+                        currentView === "admin-reset-password" &&
+                        showAdminPassword
+                          ? "text"
+                          : "password"
+                      }
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (adminError) setAdminError("");
+                      }}
                       placeholder="Enter new password"
-                      className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-body"
+                      className={`w-full glass-input py-3 pl-11 ${
+                        currentView === "admin-reset-password"
+                          ? "pr-11"
+                          : "pr-4"
+                      } rounded-xl text-body`}
                     />
+                    {currentView === "admin-reset-password" && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminPassword((prev) => !prev)}
+                        aria-label={
+                          showAdminPassword ? "Hide password" : "Show password"
+                        }
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-sub/70 hover:text-text-main transition-colors cursor-pointer"
+                      >
+                        {showAdminPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -519,9 +719,17 @@ export const AuthPages: React.FC = () => {
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub/70" />
                     <input
-                      type="password"
+                      type={
+                        currentView === "admin-reset-password" &&
+                        showAdminPassword
+                          ? "text"
+                          : "password"
+                      }
                       value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        if (adminError) setAdminError("");
+                      }}
                       placeholder="Confirm new password"
                       className="w-full glass-input py-3 pl-11 pr-4 rounded-xl text-body"
                     />
@@ -582,6 +790,39 @@ export const AuthPages: React.FC = () => {
                 ) : (
                   <>
                     Admin Login <ArrowRight className="w-4 h-4" />
+                  </>
+                ))}
+              {currentView === "admin-forgot-password" &&
+                (isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Sending Admin OTP...
+                  </>
+                ) : (
+                  <>
+                    Send Admin OTP <ArrowRight className="w-4 h-4" />
+                  </>
+                ))}
+              {currentView === "admin-otp" &&
+                (isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Verifying OTP...
+                  </>
+                ) : (
+                  <>
+                    Verify Admin OTP <ArrowRight className="w-4 h-4" />
+                  </>
+                ))}
+              {currentView === "admin-reset-password" &&
+                (isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Updating Password...
+                  </>
+                ) : (
+                  <>
+                    Save Admin Password <ArrowRight className="w-4 h-4" />
                   </>
                 ))}
               {currentView === "register" && (
@@ -646,6 +887,19 @@ export const AuthPages: React.FC = () => {
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back to Admin Portal
+              </button>
+            )}
+
+            {(currentView === "admin-forgot-password" ||
+              currentView === "admin-otp" ||
+              currentView === "admin-reset-password") && (
+              <button
+                type="button"
+                onClick={() => setView("admin-login")}
+                className="flex items-center gap-1.5 font-bold text-primary hover:underline mx-auto cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back to Admin Login
               </button>
             )}
 

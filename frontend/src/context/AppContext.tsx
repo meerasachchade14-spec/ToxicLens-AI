@@ -5,6 +5,9 @@ export type ViewType =
   | "landing"
   | "admin-portal"
   | "admin-login"
+  | "admin-forgot-password"
+  | "admin-otp"
+  | "admin-reset-password"
   | "dashboard"
   | "detection"
   | "ocr"
@@ -90,6 +93,21 @@ interface AppContextType {
   loginAdminUser: (
     email: string,
     password: string,
+    onError?: (message: string) => void
+  ) => Promise<boolean>;
+  adminForgotPassword: (
+    email: string,
+    onError?: (message: string) => void
+  ) => Promise<boolean>;
+  adminVerifyResetOtp: (
+    email: string,
+    otp: string,
+    onError?: (message: string) => void
+  ) => Promise<boolean>;
+  adminResetPassword: (
+    email: string,
+    password: string,
+    confirmPassword: string,
     onError?: (message: string) => void
   ) => Promise<boolean>;
   logoutUser: () => void;
@@ -729,6 +747,110 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setView("admin");
     showToast((loginData.message as string) || "Login successful", "success");
     addAdminLog("Admin Session Login");
+    return true;
+  };
+
+  const adminPostRequest = async (
+    endpoint: string,
+    payload: Record<string, unknown>
+  ): Promise<{ ok: boolean; data: Record<string, unknown> }> => {
+    try {
+      const res = await fetch(`${ADMIN_API_BASE_URL}/${endpoint}/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+      return { ok: res.ok, data };
+    } catch {
+      return {
+        ok: false,
+        data: { message: "Unable to reach authentication server" },
+      };
+    }
+  };
+
+  const adminForgotPassword = async (
+    email: string,
+    onError?: (message: string) => void
+  ): Promise<boolean> => {
+    const normalizedEmail = email.trim().toLowerCase();
+    const { ok, data } = await adminPostRequest("forgot-password", { email });
+
+    if (!ok || normalizedEmail !== AUTHORIZED_ADMIN_EMAIL) {
+      const msg =
+        (data.message as string) || "Unable to send admin password reset OTP";
+      showToast(msg, "error");
+      onError?.(msg);
+      return false;
+    }
+
+    showToast(
+      (data.message as string) || "Admin password reset OTP sent successfully",
+      "info"
+    );
+    return true;
+  };
+
+  const adminVerifyResetOtp = async (
+    email: string,
+    otp: string,
+    onError?: (message: string) => void
+  ): Promise<boolean> => {
+    const normalizedEmail = email.trim().toLowerCase();
+    const { ok, data } = await adminPostRequest("verify-reset-otp", {
+      email,
+      otp,
+    });
+
+    if (!ok || normalizedEmail !== AUTHORIZED_ADMIN_EMAIL) {
+      const msg = (data.message as string) || "OTP verification failed";
+      showToast(msg, "error");
+      onError?.(msg);
+      return false;
+    }
+
+    showToast(
+      (data.message as string) || "OTP verified successfully",
+      "success"
+    );
+    return true;
+  };
+
+  const adminResetPassword = async (
+    email: string,
+    password: string,
+    confirmPassword: string,
+    onError?: (message: string) => void
+  ): Promise<boolean> => {
+    const normalizedEmail = email.trim().toLowerCase();
+    const { ok, data } = await adminPostRequest("reset-password", {
+      email,
+      password,
+      confirmPassword,
+    });
+
+    if (!ok || normalizedEmail !== AUTHORIZED_ADMIN_EMAIL) {
+      const msg = (data.message as string) || "Admin password reset failed";
+      showToast(msg, "error");
+      onError?.(msg);
+      return false;
+    }
+
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("user");
+    localStorage.removeItem("currentView");
+    setAuthToken(null);
+    setUser(null);
+
+    showToast(
+      (data.message as string) || "Admin password reset successful",
+      "success"
+    );
+    setView("admin-login");
     return true;
   };
 
@@ -1415,6 +1537,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         removeToast,
         loginUser,
         loginAdminUser,
+        adminForgotPassword,
+        adminVerifyResetOtp,
+        adminResetPassword,
         logoutUser,
         registerUser,
         verifyRegisterOtp,

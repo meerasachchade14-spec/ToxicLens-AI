@@ -4,8 +4,10 @@ import math
 
 from bson import ObjectId
 from bson.errors import InvalidId
+from django.conf import settings
 from django.views.decorators.csrf import csrf_exempt
 
+from authentication.email_service import send_otp_email
 from authentication.mongo import (
     get_admin_audit_logs,
     get_db,
@@ -15,15 +17,23 @@ from authentication.mongo import (
 )
 from authentication.utils import (
     AUTHORIZED_ADMIN_EMAIL,
+    check_otp,
     create_jwt,
+    generate_otp,
     get_effective_role,
+    hash_otp,
+    hash_password,
     is_authorized_admin_email,
     is_authorized_admin_user,
+    is_expired,
+    otp_expiry,
     verify_password,
 )
 from authentication.validators import (
+    is_valid_email,
     normalize_email,
     validate_login_fields,
+    validate_password,
 )
 from authentication.views import (
     get_authenticated_admin,
@@ -295,6 +305,69 @@ def _compute_role_counts(users_list):
     return counts
 
 
+def _require_authorized_admin_account(email, client_ip):
+    """Validate authorized admin email and return the live active, verified admin user."""
+    if not is_authorized_admin_email(email):
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return None, response(
+            "Admin access denied. Only the authorized administrator can access this endpoint.",
+            403,
+        )
+
+    user = get_users().find_one({"email": email})
+    if not user:
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return None, response("Admin account not found", 404)
+
+    if not user.get("verified", False):
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return None, response(
+            "Please verify your email before logging in",
+            403,
+        )
+
+    if user.get("is_active", True) is False:
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return None, response(
+            "Your account has been deactivated. Please contact the administrator.",
+            403,
+        )
+
+    if not is_authorized_admin_user(user):
+        record_audit_log(
+            email,
+            "Unauthorized Admin Access Attempt",
+            status="Failed",
+            ip=client_ip,
+        )
+        return None, response(
+            "Admin access denied. Only the authorized administrator can access this resource.",
+            403,
+        )
+
+    return user, None
+
+
 @csrf_exempt
 def admin_login(request):
     """Authenticate the sole authorized administrator and issue an admin JWT."""
@@ -314,63 +387,9 @@ def admin_login(request):
     password = data["password"]
     client_ip = get_client_ip(request)
 
-    if not is_authorized_admin_email(email):
-        record_audit_log(
-            email,
-            "Unauthorized Admin Access Attempt",
-            status="Failed",
-            ip=client_ip,
-        )
-        return response(
-            "Admin access denied. Only the authorized administrator can access this endpoint.",
-            403,
-        )
-
-    user = get_users().find_one({"email": email})
-    if not user:
-        record_audit_log(
-            email,
-            "Unauthorized Admin Access Attempt",
-            status="Failed",
-            ip=client_ip,
-        )
-        return response("Admin account not found", 404)
-
-    if not user.get("verified", False):
-        record_audit_log(
-            email,
-            "Unauthorized Admin Access Attempt",
-            status="Failed",
-            ip=client_ip,
-        )
-        return response(
-            "Please verify your email before logging in",
-            403,
-        )
-
-    if user.get("is_active", True) is False:
-        record_audit_log(
-            email,
-            "Unauthorized Admin Access Attempt",
-            status="Failed",
-            ip=client_ip,
-        )
-        return response(
-            "Your account has been deactivated. Please contact the administrator.",
-            403,
-        )
-
-    if not is_authorized_admin_user(user):
-        record_audit_log(
-            email,
-            "Unauthorized Admin Access Attempt",
-            status="Failed",
-            ip=client_ip,
-        )
-        return response(
-            "Admin access denied. Only the authorized administrator can access this resource.",
-            403,
-        )
+    user, account_error = _require_authorized_admin_account(email, client_ip)
+    if account_error:
+        return account_error
 
     if not user.get("password_hash"):
         record_audit_log(
@@ -417,6 +436,211 @@ def admin_login(request):
         token=token,
         user=serialize_profile(user),
     )
+
+
+@csrf_exempt
+def admin_forgot_password(request):
+    """Send a password reset OTP strictly to the sole authorized administrator email."""
+    method_error = require_post(request)
+    if method_error:
+        return method_error
+
+    data = get_request_data(request)
+    if data is None:
+        return response("Invalid request data", 400)
+
+    email = normalize_email(data.get("email", ""))
+    if not email:
+        return response("Please fill out all fields", 400)
+
+    if not is_valid_email(email):
+        return response("Please enter a valid email address", 400)
+
+    client_ip = get_client_ip(request)
+    _, account_error = _require_authorized_admin_account(email, client_ip)
+    if account_error:
+        return account_error
+
+    otp = generate_otp()
+    reset_record = {
+        "email": email,
+        "otp_hash": hash_otp(otp),
+        "expires_at": otp_expiry(),
+        "attempts": 0,
+        "verified": False,
+        "scope": "admin",
+        "created_at": datetime.now(timezone.utc),
+    }
+
+    get_password_resets().replace_one(
+        {"email": email},
+        reset_record,
+        upsert=True,
+    )
+
+    try:
+        send_otp_email(email, otp, "password_reset")
+    except Exception as exc:
+        get_password_resets().delete_one({"email": email})
+        print("Admin password reset email error:", str(exc))
+        return response(
+            "Unable to send OTP email. Please try again.",
+            500,
+        )
+
+    record_audit_log(
+        email,
+        "Admin Password Reset OTP Sent",
+        status="Success",
+        ip=client_ip,
+    )
+
+    return response(
+        "Admin password reset OTP sent successfully",
+        200,
+        email=email,
+    )
+
+
+@csrf_exempt
+def admin_verify_reset_otp(request):
+    """Verify the 6-digit password reset OTP for the sole authorized administrator."""
+    method_error = require_post(request)
+    if method_error:
+        return method_error
+
+    data = get_request_data(request)
+    if data is None:
+        return response("Invalid request data", 400)
+
+    email = normalize_email(data.get("email", ""))
+    raw_otp = data.get("otp", "")
+    otp = raw_otp.strip() if isinstance(raw_otp, str) else ""
+
+    if not email or not otp:
+        return response("Please fill out all fields", 400)
+
+    client_ip = get_client_ip(request)
+    _, account_error = _require_authorized_admin_account(email, client_ip)
+    if account_error:
+        return account_error
+
+    if len(otp) != 6 or not otp.isdigit():
+        return response("OTP must be 6 digits", 400)
+
+    resets = get_password_resets()
+    reset = resets.find_one({"email": email})
+
+    if not reset or reset.get("scope") != "admin":
+        return response(
+            "Reset request not found. Please request OTP again.",
+            404,
+        )
+
+    if is_expired(reset.get("expires_at")):
+        resets.delete_one({"email": email})
+        return response("OTP expired. Please request a new OTP.", 400)
+
+    if reset.get("attempts", 0) >= settings.OTP_MAX_ATTEMPTS:
+        resets.delete_one({"email": email})
+        return response(
+            "Too many incorrect attempts. Please request a new OTP.",
+            429,
+        )
+
+    if not check_otp(otp, reset["otp_hash"]):
+        resets.update_one(
+            {"email": email},
+            {"$inc": {"attempts": 1}},
+        )
+        return response("Incorrect OTP", 400)
+
+    resets.update_one(
+        {"email": email},
+        {"$set": {"verified": True}},
+    )
+
+    record_audit_log(
+        email,
+        "Admin Password Reset OTP Verified",
+        status="Success",
+        ip=client_ip,
+    )
+
+    return response("OTP verified successfully", 200)
+
+
+@csrf_exempt
+def admin_reset_password(request):
+    """Update the authorized administrator password after OTP verification."""
+    method_error = require_post(request)
+    if method_error:
+        return method_error
+
+    data = get_request_data(request)
+    if data is None:
+        return response("Invalid request data", 400)
+
+    email = normalize_email(data.get("email", ""))
+    password = data.get("password", "")
+    confirm_password = data.get("confirmPassword", "")
+
+    if (
+        not email
+        or not isinstance(password, str)
+        or not isinstance(confirm_password, str)
+        or not password
+        or not confirm_password
+    ):
+        return response("Please fill out all fields", 400)
+
+    client_ip = get_client_ip(request)
+    user, account_error = _require_authorized_admin_account(email, client_ip)
+    if account_error:
+        return account_error
+
+    valid_pw, pw_error = validate_password(password)
+    if not valid_pw:
+        return response(pw_error, 400)
+
+    if password != confirm_password:
+        return response("Passwords do not match", 400)
+
+    resets = get_password_resets()
+    reset = resets.find_one({"email": email})
+
+    if (
+        not reset
+        or reset.get("scope") != "admin"
+        or not reset.get("verified")
+    ):
+        return response("Please verify your OTP first", 403)
+
+    if is_expired(reset.get("expires_at")):
+        resets.delete_one({"email": email})
+        return response(
+            "OTP expired. Please request a new OTP.",
+            400,
+        )
+
+    result = get_users().update_one(
+        {"_id": user["_id"], "email": AUTHORIZED_ADMIN_EMAIL},
+        {"$set": {"password_hash": hash_password(password)}},
+    )
+
+    resets.delete_one({"email": email})
+
+    if result.matched_count == 0:
+        return response("Admin account not found", 404)
+
+    record_audit_log(
+        email,
+        "Admin Password Reset Completed",
+        status="Success",
+        ip=client_ip,
+    )
+
+    return response("Admin password reset successful", 200)
 
 
 @csrf_exempt
