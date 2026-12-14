@@ -893,6 +893,24 @@ class AdminPanelApiAndSecurityTests(SimpleTestCase):
             self._get("/api/admin/verify/", token=body["token"]).status_code,
             200,
         )
+        self.assertEqual(
+            self._get("/api/admin/dashboard/", token=body["token"]).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._get("/api/admin/users/", token=body["token"]).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._get(
+                f"/api/admin/users/{self.standard_id}/", token=body["token"]
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._get("/api/admin/reports/", token=body["token"]).status_code,
+            200,
+        )
 
         # Deactivated, unverified, or non-admin DB role on admin email rejected with 403
         for tampered_fields in (

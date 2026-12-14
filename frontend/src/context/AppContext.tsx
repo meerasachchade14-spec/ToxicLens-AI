@@ -913,9 +913,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         >;
 
         if (!res.ok || !data.user || !isActive) {
-          if ((res.status === 401 || res.status === 404) && isActive) {
+          if (
+            (res.status === 401 || res.status === 403 || res.status === 404) &&
+            isActive
+          ) {
             localStorage.removeItem("authToken");
             localStorage.removeItem("user");
+            localStorage.removeItem("currentView");
             setAuthToken(null);
             setUser(null);
           }

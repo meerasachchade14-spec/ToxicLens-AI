@@ -142,7 +142,7 @@ export const AdminDashboard: React.FC = () => {
 
       if (!data) {
         showToast("Admin access denied by server.", "error");
-        setView(user ? "dashboard" : "landing");
+        setView(localStorage.getItem("authToken") ? "dashboard" : "landing");
         return;
       }
 
