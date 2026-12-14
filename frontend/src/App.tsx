@@ -23,6 +23,7 @@ function AppContent() {
 
   const isAuthView = [
     "login",
+    "admin-login",
     "register",
     "forgot-password",
     "otp",
