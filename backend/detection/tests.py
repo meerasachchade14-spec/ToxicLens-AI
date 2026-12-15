@@ -281,6 +281,20 @@ class _InMemoryAnalysesCollection:
     def count_documents(self, query):
         return sum(1 for d in self.docs if _matches_mongo_query(d, query))
 
+    def find_one(self, query=None):
+        for doc in self.docs:
+            if _matches_mongo_query(doc, query or {}):
+                return copy.deepcopy(doc)
+        return None
+
+    def update_one(self, query, update):
+        for doc in self.docs:
+            if _matches_mongo_query(doc, query):
+                for key, val in update.get("$set", {}).items():
+                    doc[key] = val
+                return SimpleNamespace(matched_count=1, modified_count=1)
+        return SimpleNamespace(matched_count=0, modified_count=0)
+
     def find(self, query=None):
         matched = [
             copy.deepcopy(d)
@@ -1391,3 +1405,118 @@ class DetectionReportsApiTests(SimpleTestCase):
             )
             self.assertEqual(cancel_sched.status_code, 200)
             self.assertFalse(cancel_sched.json()["schedule"]["enabled"])
+
+    def test_bookmark_save_without_duplicates_and_single_detection_pdf(self):
+        now = datetime.now(timezone.utc)
+        alice_id = ObjectId()
+        bob_id = ObjectId()
+        self.fake_analyses = _InMemoryAnalysesCollection([
+            {
+                "_id": alice_id,
+                "user_id": str(self.alice["_id"]),
+                "email": self.alice["email"],
+                "type": "text",
+                "content": "You are a pathetic loser!",
+                "isBullying": True,
+                "isToxic": True,
+                "toxicityScore": 94.0,
+                "confidence": 94.0,
+                "severity": "High",
+                "category": "Insult",
+                "categories": ["Harassment", "Insult"],
+                "labelScores": {"toxic": 0.94, "insult": 0.89},
+                "language": "English",
+                "explanation": "Flagged as toxic insult.",
+                "modelName": "unitary/toxic-bert",
+                "isSaved": False,
+                "savedAt": None,
+                "created_at": now,
+            },
+            {
+                "_id": bob_id,
+                "user_id": str(self.bob["_id"]),
+                "email": self.bob["email"],
+                "type": "text",
+                "content": "Bob secret content",
+                "isBullying": False,
+                "isToxic": False,
+                "toxicityScore": 1.0,
+                "confidence": 99.0,
+                "severity": "Low",
+                "category": "Non-Toxic",
+                "categories": [],
+                "language": "English",
+                "created_at": now,
+            },
+        ])
+
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.history_service.get_analyses", return_value=self.fake_analyses
+        ), patch(
+            "detection.report_service.get_analyses", return_value=self.fake_analyses
+        ):
+            # Bookmark Alice's existing record without creating duplicates
+            save_resp = self.client.patch(
+                f"/api/detection/history/{alice_id}/",
+                data=json.dumps({"isSaved": True}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(save_resp.status_code, 200)
+            self.assertTrue(save_resp.json()["record"]["isSaved"])
+            self.assertIsNotNone(save_resp.json()["record"]["savedAt"])
+            self.assertEqual(len(self.fake_analyses.docs), 2)
+
+            # Unbookmark Alice's record
+            unsave_resp = self.client.patch(
+                f"/api/detection/history/{alice_id}/",
+                data=json.dumps({"isSaved": False}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(unsave_resp.status_code, 200)
+            self.assertFalse(unsave_resp.json()["record"]["isSaved"])
+            self.assertEqual(len(self.fake_analyses.docs), 2)
+
+            # Invalid bookmark payload or cross-user access rejected
+            bad_save = self.client.patch(
+                f"/api/detection/history/{alice_id}/",
+                data=json.dumps({"isSaved": "yes"}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(bad_save.status_code, 400)
+
+            cross_save = self.client.patch(
+                f"/api/detection/history/{bob_id}/",
+                data=json.dumps({"isSaved": True}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(cross_save.status_code, 404)
+
+            # Single-detection PDF download
+            pdf_resp = self.client.get(
+                f"/api/detection/reports/pdf/?recordId={alice_id}",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(pdf_resp.status_code, 200)
+            self.assertEqual(pdf_resp["Content-Type"], "application/pdf")
+            self.assertIn(f"toxiclens_detection_{alice_id}.pdf", pdf_resp["Content-Disposition"])
+            self.assertTrue(pdf_resp.content.startswith(b"%PDF-1.4"))
+            self.assertIn(b"%%EOF", pdf_resp.content)
+            self.assertIn(b"You are a pathetic loser!", pdf_resp.content)
+            self.assertNotIn(b"Bob secret content", pdf_resp.content)
+
+            # Cross-user and invalid recordId PDF checks
+            cross_pdf = self.client.get(
+                f"/api/detection/reports/pdf/?recordId={bob_id}",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(cross_pdf.status_code, 404)
+
+            bad_pdf = self.client.get(
+                "/api/detection/reports/pdf/?recordId=not-valid",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(bad_pdf.status_code, 400)
