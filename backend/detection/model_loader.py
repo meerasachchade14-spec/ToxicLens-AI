@@ -1,0 +1,252 @@
+"""Reusable, thread-safe pretrained model loader for ToxicLens AI.
+
+Loads a verified HuggingFace sequence classification model (by default
+``unitary/multilingual-toxic-xlm-roberta``) once and caches the tokenizer and
+model weights in memory, with explicit configuration and safe error handling.
+"""
+
+from dataclasses import dataclass
+import os
+import threading
+from typing import Any, Optional
+
+from django.conf import settings
+
+DEFAULT_TOXICITY_MODEL_NAME = "unitary/multilingual-toxic-xlm-roberta"
+DEFAULT_MAX_SEQUENCE_LENGTH = 256
+DEFAULT_TOXICITY_THRESHOLD = 0.50
+DEFAULT_CATEGORY_THRESHOLD = 0.50
+
+
+class ModelLoadError(RuntimeError):
+    """Raised when the pretrained toxicity model or tokenizer cannot be loaded."""
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    """Configuration controlling pretrained toxicity model loading and thresholds."""
+
+    model_name: str = DEFAULT_TOXICITY_MODEL_NAME
+    device: Optional[str] = None
+    max_length: int = DEFAULT_MAX_SEQUENCE_LENGTH
+    local_files_only: bool = False
+    toxicity_threshold: float = DEFAULT_TOXICITY_THRESHOLD
+    category_threshold: float = DEFAULT_CATEGORY_THRESHOLD
+
+
+@dataclass
+class LoadedToxicityModel:
+    """Container holding a loaded tokenizer, sequence classification model, and label map."""
+
+    model_name: str
+    tokenizer: Any
+    model: Any
+    id2label: dict[int, str]
+    device: str
+    max_length: int
+
+
+_MODEL_LOCK = threading.Lock()
+_CACHED_MODEL: Optional[LoadedToxicityModel] = None
+_CACHED_CONFIG_KEY: Optional[tuple[str, Optional[str], int, bool]] = None
+_LAST_LOAD_ERROR: Optional[str] = None
+
+
+def _env_or_setting_str(name: str, default: str) -> str:
+    val = getattr(settings, name, None)
+    if isinstance(val, str) and val.strip():
+        return val.strip()
+    env_val = os.getenv(name, "").strip()
+    return env_val or default
+
+
+def _env_or_setting_int(name: str, default: int) -> int:
+    raw = getattr(settings, name, None)
+    if raw is None:
+        raw = os.getenv(name, "")
+    try:
+        parsed = int(raw)
+        return parsed if parsed > 0 else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _env_or_setting_float(name: str, default: float) -> float:
+    raw = getattr(settings, name, None)
+    if raw is None:
+        raw = os.getenv(name, "")
+    try:
+        parsed = float(raw)
+        return parsed if 0.0 < parsed < 1.0 else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _env_or_setting_bool(name: str, default: bool) -> bool:
+    raw = getattr(settings, name, None)
+    if isinstance(raw, bool):
+        return raw
+    env_val = os.getenv(name, "").strip().lower()
+    if env_val in ("1", "true", "yes", "on"):
+        return True
+    if env_val in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
+def get_default_model_config() -> ModelConfig:
+    """Build ModelConfig from Django settings / environment variables."""
+    model_name = _env_or_setting_str(
+        "TOXICLENS_MODEL_NAME", DEFAULT_TOXICITY_MODEL_NAME
+    )
+    device_raw = _env_or_setting_str("TOXICLENS_MODEL_DEVICE", "")
+    max_length = _env_or_setting_int(
+        "TOXICLENS_MODEL_MAX_LENGTH", DEFAULT_MAX_SEQUENCE_LENGTH
+    )
+    local_only = _env_or_setting_bool("TOXICLENS_LOCAL_FILES_ONLY", False)
+    tox_threshold = _env_or_setting_float(
+        "TOXICLENS_TOXICITY_THRESHOLD", DEFAULT_TOXICITY_THRESHOLD
+    )
+    cat_threshold = _env_or_setting_float(
+        "TOXICLENS_CATEGORY_THRESHOLD", DEFAULT_CATEGORY_THRESHOLD
+    )
+
+    return ModelConfig(
+        model_name=model_name,
+        device=device_raw or None,
+        max_length=max_length,
+        local_files_only=local_only,
+        toxicity_threshold=tox_threshold,
+        category_threshold=cat_threshold,
+    )
+
+
+def _normalize_id2label(raw_id2label: Any, num_labels: int) -> dict[int, str]:
+    if isinstance(raw_id2label, dict) and raw_id2label:
+        parsed: dict[int, str] = {}
+        for idx, label in raw_id2label.items():
+            try:
+                parsed[int(idx)] = str(label).strip().lower()
+            except (TypeError, ValueError):
+                continue
+        if parsed:
+            return parsed
+    return {i: f"label_{i}" for i in range(max(1, num_labels))}
+
+
+def _resolve_device(requested_device: Optional[str], torch_mod: Any) -> str:
+    if requested_device:
+        cleaned = requested_device.strip().lower()
+        if cleaned == "cuda" and not torch_mod.cuda.is_available():
+            raise ModelLoadError("CUDA device requested but CUDA is not available.")
+        return cleaned
+    return "cuda" if torch_mod.cuda.is_available() else "cpu"
+
+
+def load_toxicity_model(config: Optional[ModelConfig] = None) -> LoadedToxicityModel:
+    """Load tokenizer and pretrained model weights from disk or HuggingFace Hub."""
+    cfg = config or get_default_model_config()
+    if not cfg.model_name or not cfg.model_name.strip():
+        raise ModelLoadError("Model name cannot be empty.")
+
+    try:
+        import torch
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+    except ImportError as exc:
+        raise ModelLoadError(
+            "Required ML dependencies ('torch', 'transformers') are not installed."
+        ) from exc
+
+    device = _resolve_device(cfg.device, torch)
+
+    try:
+        tokenizer = AutoTokenizer.from_pretrained(
+            cfg.model_name,
+            local_files_only=cfg.local_files_only,
+        )
+        model = AutoModelForSequenceClassification.from_pretrained(
+            cfg.model_name,
+            local_files_only=cfg.local_files_only,
+        )
+        model.to(device)
+        model.eval()
+    except Exception as exc:
+        raise ModelLoadError(
+            f"Unable to load pretrained toxicity model '{cfg.model_name}': {exc}"
+        ) from exc
+
+    num_labels = getattr(model.config, "num_labels", 1)
+    id2label = _normalize_id2label(getattr(model.config, "id2label", None), num_labels)
+
+    return LoadedToxicityModel(
+        model_name=cfg.model_name,
+        tokenizer=tokenizer,
+        model=model,
+        id2label=id2label,
+        device=device,
+        max_length=cfg.max_length,
+    )
+
+
+def get_toxicity_model(
+    config: Optional[ModelConfig] = None,
+    *,
+    force_reload: bool = False,
+) -> LoadedToxicityModel:
+    """Return a cached thread-safe LoadedToxicityModel instance."""
+    global _CACHED_MODEL, _CACHED_CONFIG_KEY, _LAST_LOAD_ERROR
+
+    cfg = config or get_default_model_config()
+    config_key = (cfg.model_name, cfg.device, cfg.max_length, cfg.local_files_only)
+
+    with _MODEL_LOCK:
+        if (
+            not force_reload
+            and _CACHED_MODEL is not None
+            and _CACHED_CONFIG_KEY == config_key
+        ):
+            return _CACHED_MODEL
+
+        try:
+            loaded = load_toxicity_model(cfg)
+        except ModelLoadError as exc:
+            _LAST_LOAD_ERROR = str(exc)
+            raise
+
+        _CACHED_MODEL = loaded
+        _CACHED_CONFIG_KEY = config_key
+        _LAST_LOAD_ERROR = None
+        return loaded
+
+
+def clear_model_cache() -> None:
+    """Clear the cached model instance (useful for tests or model reloads)."""
+    global _CACHED_MODEL, _CACHED_CONFIG_KEY, _LAST_LOAD_ERROR
+    with _MODEL_LOCK:
+        _CACHED_MODEL = None
+        _CACHED_CONFIG_KEY = None
+        _LAST_LOAD_ERROR = None
+
+
+def get_model_status() -> dict[str, object]:
+    """Return non-sensitive metadata about the configured and cached model."""
+    cfg = get_default_model_config()
+    with _MODEL_LOCK:
+        loaded = _CACHED_MODEL is not None
+        loaded_name = _CACHED_MODEL.model_name if _CACHED_MODEL is not None else None
+        device = _CACHED_MODEL.device if _CACHED_MODEL is not None else None
+        labels = (
+            list(_CACHED_MODEL.id2label.values())
+            if _CACHED_MODEL is not None
+            else []
+        )
+        last_error = _LAST_LOAD_ERROR
+
+    return {
+        "modelConfigured": True,
+        "modelName": loaded_name or cfg.model_name,
+        "modelLoaded": loaded,
+        "device": device,
+        "labels": labels,
+        "lastError": last_error,
+    }

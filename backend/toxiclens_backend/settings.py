@@ -80,3 +80,22 @@ OTP_MAX_ATTEMPTS = 5
 
 # Allow profile Base64 image JSON requests (2MB image + Base64 overhead).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 4 * 1024 * 1024
+
+# AI/ML Toxicity Classification Model
+TOXICLENS_MODEL_NAME = os.getenv(
+    "TOXICLENS_MODEL_NAME",
+    "unitary/multilingual-toxic-xlm-roberta",
+).strip()
+TOXICLENS_MODEL_DEVICE = os.getenv("TOXICLENS_MODEL_DEVICE", "").strip() or None
+TOXICLENS_MODEL_MAX_LENGTH = int(
+    os.getenv("TOXICLENS_MODEL_MAX_LENGTH", "256")
+)
+TOXICLENS_TOXICITY_THRESHOLD = float(
+    os.getenv("TOXICLENS_TOXICITY_THRESHOLD", "0.50")
+)
+TOXICLENS_CATEGORY_THRESHOLD = float(
+    os.getenv("TOXICLENS_CATEGORY_THRESHOLD", "0.50")
+)
+TOXICLENS_LOCAL_FILES_ONLY = (
+    os.getenv("TOXICLENS_LOCAL_FILES_ONLY", "False").lower() == "true"
+)

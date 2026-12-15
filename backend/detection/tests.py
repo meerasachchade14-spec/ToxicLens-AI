@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 import json
+import math
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from bson import ObjectId
@@ -7,6 +9,20 @@ from django.test import Client, SimpleTestCase
 
 from authentication.utils import create_jwt, hash_password
 
+from .inference import (
+    InferenceError,
+    _compute_confidence_and_score,
+    _derive_categories,
+    _derive_severity,
+    classify_text,
+)
+from .model_loader import (
+    LoadedToxicityModel,
+    ModelConfig,
+    ModelLoadError,
+    clear_model_cache,
+    get_toxicity_model,
+)
 from .pipeline import prepare_detection_input, prepare_ocr_detection_input
 from .preprocessing import (
     extract_emojis,
@@ -209,7 +225,7 @@ class DetectionPreprocessApiTests(SimpleTestCase):
         self.assertIn("<url>", body["cleanedText"])
         self.assertIn("bewakoof", body["cleanedText"])
         self.assertIn("🙄", body["tokens"])
-        self.assertFalse(body["pipelineStatus"]["modelConfigured"])
+        self.assertTrue(body["pipelineStatus"]["modelConfigured"])
         self.assertNotIn("isBullying", body)
         self.assertNotIn("toxicityScore", body)
 
@@ -230,5 +246,267 @@ class DetectionPreprocessApiTests(SimpleTestCase):
             self.assertEqual(status_resp.status_code, 200)
             status_body = status_resp.json()
             self.assertTrue(status_body["preprocessingReady"])
-            self.assertFalse(status_body["modelConfigured"])
+            self.assertTrue(status_body["modelConfigured"])
             self.assertFalse(status_body["ocrEngineConfigured"])
+
+
+class _FakeTensor:
+    def __init__(self, data):
+        self._data = data
+
+    def to(self, _device):
+        return self
+
+    @property
+    def ndim(self):
+        return 2 if isinstance(self._data[0], list) else 1
+
+    @property
+    def shape(self):
+        return (len(self._data), len(self._data[0]))
+
+    def __getitem__(self, idx):
+        return _FakeTensor(self._data[idx])
+
+    def tolist(self):
+        return self._data
+
+
+class _FakeModel:
+    def __init__(self, logits_row):
+        self._logits_row = logits_row
+
+    def __call__(self, **_kwargs):
+        return SimpleNamespace(logits=_FakeTensor([self._logits_row]))
+
+
+class _FakeTokenizer:
+    def __call__(self, text, **_kwargs):
+        self.last_text = text
+        return {"input_ids": _FakeTensor([[101, 102]])}
+
+
+def _logit(prob: float) -> float:
+    return math.log(prob / (1.0 - prob))
+
+
+class ToxicityInferenceUnitTests(SimpleTestCase):
+    def tearDown(self):
+        clear_model_cache()
+
+    def test_severity_and_category_mapping_from_probabilities(self):
+        non_toxic = {
+            "toxic": 0.03,
+            "severe_toxic": 0.01,
+            "obscene": 0.01,
+            "threat": 0.01,
+            "insult": 0.02,
+            "identity_hate": 0.01,
+        }
+        cat, cats = _derive_categories(
+            non_toxic, is_toxic=False, category_threshold=0.5
+        )
+        self.assertEqual(cat, "Non-Toxic")
+        self.assertEqual(cats, [])
+        self.assertEqual(_derive_severity(non_toxic, is_toxic=False), "Low")
+        tox_score, conf = _compute_confidence_and_score(non_toxic, is_toxic=False)
+        self.assertEqual(tox_score, 3.0)
+        self.assertEqual(conf, 97.0)
+
+        extreme_threat = {
+            "toxic": 0.94,
+            "severe_toxic": 0.62,
+            "obscene": 0.35,
+            "threat": 0.88,
+            "insult": 0.72,
+            "identity_hate": 0.12,
+        }
+        cat, cats = _derive_categories(
+            extreme_threat, is_toxic=True, category_threshold=0.5
+        )
+        self.assertEqual(cat, "Threat")
+        self.assertIn("Harassment", cats)
+        self.assertIn("Insult", cats)
+        self.assertEqual(
+            _derive_severity(extreme_threat, is_toxic=True),
+            "Extreme",
+        )
+
+        identity_hate = {
+            "toxic": 0.83,
+            "severe_toxic": 0.15,
+            "obscene": 0.20,
+            "threat": 0.05,
+            "insult": 0.45,
+            "identity_hate": 0.78,
+        }
+        cat, cats = _derive_categories(
+            identity_hate, is_toxic=True, category_threshold=0.5
+        )
+        self.assertEqual(cat, "Identity-Based Hate")
+        self.assertEqual(_derive_severity(identity_hate, is_toxic=True), "High")
+
+        mild_profanity = {
+            "toxic": 0.64,
+            "severe_toxic": 0.02,
+            "obscene": 0.71,
+            "threat": 0.01,
+            "insult": 0.30,
+            "identity_hate": 0.02,
+        }
+        cat, _ = _derive_categories(
+            mild_profanity, is_toxic=True, category_threshold=0.5
+        )
+        self.assertEqual(cat, "Profanity")
+        self.assertEqual(_derive_severity(mild_profanity, is_toxic=True), "Medium")
+
+    def test_classify_text_uses_loaded_model_and_preserves_original(self):
+        fake_tokenizer = _FakeTokenizer()
+        logits = [
+            _logit(0.91),
+            _logit(0.12),
+            _logit(0.55),
+            _logit(0.04),
+            _logit(0.84),
+            _logit(0.03),
+        ]
+        loaded = LoadedToxicityModel(
+            model_name="unitary/multilingual-toxic-xlm-roberta",
+            tokenizer=fake_tokenizer,
+            model=_FakeModel(logits),
+            id2label={
+                0: "toxicity",
+                1: "severe_toxicity",
+                2: "obscene",
+                3: "threat",
+                4: "insult",
+                5: "identity_attack",
+            },
+            device="cpu",
+            max_length=256,
+        )
+
+        raw = "  @User1 You are an iiiidiot!!  "
+        with patch("detection.inference.get_toxicity_model", return_value=loaded):
+            pred = classify_text(raw, language="English")
+
+        self.assertTrue(pred.is_toxic)
+        self.assertEqual(pred.primary_category, "Insult")
+        self.assertIn("Profanity", pred.categories)
+        self.assertIn("Harassment", pred.categories)
+        self.assertEqual(pred.severity, "High")
+        self.assertAlmostEqual(pred.toxicity_score, 91.0, places=1)
+        self.assertAlmostEqual(pred.confidence, 91.0, places=1)
+        self.assertEqual(pred.prepared.original_text, raw)
+        self.assertEqual(fake_tokenizer.last_text, "<user> you are an iiidiot!!")
+
+    def test_empty_input_and_model_load_error_handling(self):
+        with self.assertRaises(ValueError):
+            classify_text("   ")
+
+        with self.assertRaises(ModelLoadError):
+            get_toxicity_model(ModelConfig(model_name="   "), force_reload=True)
+
+
+class AnalyzeApiTests(SimpleTestCase):
+    def setUp(self):
+        self.client = Client()
+        user_doc = {
+            "_id": ObjectId(),
+            "name": "Tester",
+            "email": "tester@example.com",
+            "password_hash": hash_password("TestPass123!"),
+            "role": "user",
+            "verified": True,
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        }
+        self.fake_users = _InMemoryUsersCollection([user_doc])
+        self.token = create_jwt(user_doc)
+
+    def test_analyze_requires_auth_and_validates_empty_input(self):
+        unauth = self.client.post(
+            "/api/detection/analyze/",
+            data=json.dumps({"text": "hello"}),
+            content_type="application/json",
+        )
+        self.assertEqual(unauth.status_code, 401)
+
+        with patch("authentication.views.get_users", return_value=self.fake_users):
+            empty_resp = self.client.post(
+                "/api/detection/analyze/",
+                data=json.dumps({"text": "   "}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.token}",
+            )
+        self.assertEqual(empty_resp.status_code, 400)
+
+    def test_analyze_handles_model_load_and_inference_errors_safely(self):
+        with patch("authentication.views.get_users", return_value=self.fake_users):
+            with patch(
+                "detection.views.classify_text",
+                side_effect=ModelLoadError("Model weights unavailable"),
+            ):
+                resp_503 = self.client.post(
+                    "/api/detection/analyze/",
+                    data=json.dumps({"text": "test comment"}),
+                    content_type="application/json",
+                    HTTP_AUTHORIZATION=f"Bearer {self.token}",
+                )
+            self.assertEqual(resp_503.status_code, 503)
+
+            with patch(
+                "detection.views.classify_text",
+                side_effect=InferenceError("Runtime inference error"),
+            ):
+                resp_500 = self.client.post(
+                    "/api/detection/analyze/",
+                    data=json.dumps({"text": "test comment"}),
+                    content_type="application/json",
+                    HTTP_AUTHORIZATION=f"Bearer {self.token}",
+                )
+            self.assertEqual(resp_500.status_code, 500)
+
+    def test_analyze_returns_prediction_payload(self):
+        fake_tokenizer = _FakeTokenizer()
+        logits = [
+            _logit(0.04),
+            _logit(0.01),
+            _logit(0.02),
+            _logit(0.01),
+            _logit(0.02),
+            _logit(0.01),
+        ]
+        loaded = LoadedToxicityModel(
+            model_name="unitary/multilingual-toxic-xlm-roberta",
+            tokenizer=fake_tokenizer,
+            model=_FakeModel(logits),
+            id2label={
+                0: "toxicity",
+                1: "severe_toxicity",
+                2: "obscene",
+                3: "threat",
+                4: "insult",
+                5: "identity_attack",
+            },
+            device="cpu",
+            max_length=256,
+        )
+        with patch("authentication.views.get_users", return_value=self.fake_users):
+            with patch("detection.inference.get_toxicity_model", return_value=loaded):
+                resp = self.client.post(
+                    "/api/detection/analyze/",
+                    data=json.dumps({
+                        "text": "Great presentation on safety!",
+                        "language": "English",
+                    }),
+                    content_type="application/json",
+                    HTTP_AUTHORIZATION=f"Bearer {self.token}",
+                )
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertEqual(body["originalText"], "Great presentation on safety!")
+        self.assertFalse(body["prediction"]["isToxic"])
+        self.assertEqual(body["prediction"]["category"], "Non-Toxic")
+        self.assertEqual(body["prediction"]["severity"], "Low")
+        self.assertGreater(body["prediction"]["confidence"], 90.0)
