@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from authentication.views import (
@@ -26,6 +27,11 @@ from .ocr_service import (
 )
 from .pipeline import prepare_detection_input
 from .preprocessing import SUPPORTED_LANGUAGES
+from .report_service import (
+    build_user_reports_data,
+    generate_user_report_pdf,
+    update_user_report_schedule,
+)
 
 
 @csrf_exempt
@@ -274,6 +280,77 @@ def history_detail_view(request, record_id):
         200,
         recordId=record_id,
     )
+
+
+@csrf_exempt
+def reports_view(request):
+    """Fetch user-scoped analytics/report metadata or save schedule preferences."""
+    user, auth_error = get_authenticated_user(request)
+    if auth_error:
+        return auth_error
+
+    if request.method == "GET":
+        data = build_user_reports_data(user)
+        return response(
+            "User reports fetched successfully",
+            200,
+            **data,
+        )
+
+    if request.method == "PATCH":
+        data = get_request_data(request)
+        if data is None:
+            return response("Invalid request data", 400)
+
+        enabled = data.get("enabled", True)
+        if not isinstance(enabled, bool):
+            return response("enabled must be a boolean", 400)
+
+        email = data.get("email", "")
+        frequency = data.get("frequency", "Weekly")
+        if not isinstance(email, str) or not isinstance(frequency, str):
+            return response("email and frequency must be strings", 400)
+
+        try:
+            schedule = update_user_report_schedule(
+                user,
+                enabled=enabled,
+                email=email,
+                frequency=frequency,
+            )
+        except ValueError as exc:
+            return response(str(exc), 400)
+
+        msg = (
+            f"Automated {schedule['frequency']} report schedule saved."
+            if schedule["enabled"]
+            else "Automated report schedule disabled."
+        )
+        return response(msg, 200, schedule=schedule)
+
+    return response("Method not allowed", 405)
+
+
+@csrf_exempt
+def reports_pdf_view(request):
+    """Generate and stream a real user-scoped PDF report for download."""
+    if request.method != "GET":
+        return response("Method not allowed", 405)
+
+    user, auth_error = get_authenticated_user(request)
+    if auth_error:
+        return auth_error
+
+    report_type = request.GET.get("type", "weekly")
+    try:
+        pdf_bytes, filename = generate_user_report_pdf(user, report_type)
+    except ValueError as exc:
+        return response(str(exc), 400)
+
+    http_resp = HttpResponse(pdf_bytes, content_type="application/pdf")
+    http_resp["Content-Disposition"] = f'attachment; filename="{filename}"'
+    http_resp["Content-Length"] = str(len(pdf_bytes))
+    return http_resp
 
 
 @csrf_exempt

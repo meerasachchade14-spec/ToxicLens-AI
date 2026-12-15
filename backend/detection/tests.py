@@ -197,6 +197,15 @@ class _InMemoryUsersCollection:
         target_id = query.get("_id")
         return self._users.get(target_id)
 
+    def update_one(self, query, update):
+        target_id = query.get("_id")
+        doc = self._users.get(target_id)
+        if not doc:
+            return SimpleNamespace(matched_count=0, modified_count=0)
+        for key, val in update.get("$set", {}).items():
+            doc[key] = val
+        return SimpleNamespace(matched_count=1, modified_count=1)
+
 
 def _matches_mongo_query(doc, query):
     if not query:
@@ -1191,3 +1200,194 @@ class DetectionHistoryApiTests(SimpleTestCase):
                 HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
             )
             self.assertEqual(bad_page.status_code, 400)
+
+
+class DetectionReportsApiTests(SimpleTestCase):
+    def setUp(self):
+        self.client = Client()
+        self.alice = {
+            "_id": ObjectId(),
+            "name": "Alice",
+            "email": "alice@example.com",
+            "password_hash": hash_password("AlicePass123!"),
+            "role": "user",
+            "verified": True,
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        }
+        self.bob = {
+            "_id": ObjectId(),
+            "name": "Bob",
+            "email": "bob@example.com",
+            "password_hash": hash_password("BobPass123!"),
+            "role": "user",
+            "verified": True,
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        }
+        self.fake_users = _InMemoryUsersCollection([self.alice, self.bob])
+        self.fake_analyses = _InMemoryAnalysesCollection()
+        self.alice_token = create_jwt(self.alice)
+        self.bob_token = create_jwt(self.bob)
+
+    def test_reports_endpoints_require_authentication(self):
+        self.assertEqual(self.client.get("/api/detection/reports/").status_code, 401)
+        self.assertEqual(
+            self.client.patch(
+                "/api/detection/reports/",
+                data=json.dumps({"enabled": True, "email": "a@b.com", "frequency": "Weekly"}),
+                content_type="application/json",
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.get("/api/detection/reports/pdf/?type=weekly").status_code,
+            401,
+        )
+
+    def test_user_scoped_reports_metrics_real_pdf_and_schedule_persistence(self):
+        now = datetime.now(timezone.utc)
+        self.fake_analyses = _InMemoryAnalysesCollection([
+            {
+                "_id": ObjectId(),
+                "user_id": str(self.alice["_id"]),
+                "email": self.alice["email"],
+                "type": "text",
+                "content": "You are an idiot!",
+                "isBullying": True,
+                "isToxic": True,
+                "toxicityScore": 91.0,
+                "confidence": 91.0,
+                "severity": "High",
+                "category": "Insult",
+                "categories": ["Harassment", "Insult"],
+                "language": "English",
+                "created_at": now - timedelta(days=2),
+            },
+            {
+                "_id": ObjectId(),
+                "user_id": str(self.alice["_id"]),
+                "email": self.alice["email"],
+                "type": "ocr",
+                "content": "Bhai achha kaam kiya",
+                "isBullying": False,
+                "isToxic": False,
+                "toxicityScore": 2.0,
+                "confidence": 98.0,
+                "severity": "Low",
+                "category": "Non-Toxic",
+                "categories": [],
+                "language": "Hinglish",
+                "created_at": now - timedelta(days=15),
+            },
+            # Bob's record must NEVER appear in Alice's report metrics or PDF
+            {
+                "_id": ObjectId(),
+                "user_id": str(self.bob["_id"]),
+                "email": self.bob["email"],
+                "type": "text",
+                "content": "Bob private threat",
+                "isBullying": True,
+                "isToxic": True,
+                "toxicityScore": 95.0,
+                "confidence": 95.0,
+                "severity": "Extreme",
+                "category": "Threat",
+                "categories": ["Threat"],
+                "language": "Hindi",
+                "created_at": now - timedelta(days=1),
+            },
+        ])
+
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.report_service.get_users", return_value=self.fake_users
+        ), patch(
+            "detection.report_service.get_analyses", return_value=self.fake_analyses
+        ):
+            rep_resp = self.client.get(
+                "/api/detection/reports/",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(rep_resp.status_code, 200)
+            rep = rep_resp.json()
+
+            self.assertEqual(rep["totalScans"], 2)
+            self.assertEqual(rep["bullyingCount"], 1)
+            self.assertEqual(rep["safeCount"], 1)
+            self.assertEqual(rep["textCount"], 1)
+            self.assertEqual(rep["ocrCount"], 1)
+
+            snapshot = {item["key"]: item for item in rep["toxicitySnapshot"]}
+            self.assertEqual(snapshot["Harassment"]["count"], 1)
+            self.assertEqual(snapshot["Harassment"]["percentage"], 50.0)
+            self.assertEqual(snapshot["Insult"]["count"], 1)
+            self.assertEqual(snapshot["Threat"]["count"], 0)
+
+            langs = {item["language"]: item for item in rep["languageScans"]}
+            self.assertEqual(langs["English"]["percentage"], 50.0)
+            self.assertEqual(langs["Hinglish"]["percentage"], 50.0)
+            self.assertEqual(langs["Hindi"]["count"], 0)
+
+            summaries = {item["type"]: item for item in rep["summaries"]}
+            self.assertEqual(summaries["weekly"]["recordCount"], 1)
+            self.assertEqual(summaries["monthly"]["recordCount"], 2)
+            self.assertGreater(summaries["weekly"]["sizeBytes"], 500)
+
+            # Download real weekly PDF and verify PDF binary structure & isolation
+            pdf_resp = self.client.get(
+                "/api/detection/reports/pdf/?type=weekly",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(pdf_resp.status_code, 200)
+            self.assertEqual(pdf_resp["Content-Type"], "application/pdf")
+            self.assertIn("attachment; filename=", pdf_resp["Content-Disposition"])
+            pdf_bytes = pdf_resp.content
+            self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4"))
+            self.assertIn(b"%%EOF", pdf_bytes)
+            self.assertIn(b"alice@example.com", pdf_bytes)
+            self.assertIn(b"You are an idiot!", pdf_bytes)
+            self.assertNotIn(b"Bob private threat", pdf_bytes)
+
+            bad_pdf = self.client.get(
+                "/api/detection/reports/pdf/?type=yearly",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(bad_pdf.status_code, 400)
+
+            # Persist schedule preference in user document
+            bad_sched = self.client.patch(
+                "/api/detection/reports/",
+                data=json.dumps({"enabled": True, "email": "not-an-email", "frequency": "Weekly"}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(bad_sched.status_code, 400)
+
+            save_sched = self.client.patch(
+                "/api/detection/reports/",
+                data=json.dumps({"enabled": True, "email": "alerts@example.com", "frequency": "Daily"}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(save_sched.status_code, 200)
+            self.assertTrue(save_sched.json()["schedule"]["enabled"])
+            self.assertEqual(save_sched.json()["schedule"]["frequency"], "Daily")
+
+            # Reloading reports reflects persisted schedule
+            reloaded = self.client.get(
+                "/api/detection/reports/",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            ).json()
+            self.assertTrue(reloaded["schedule"]["enabled"])
+            self.assertEqual(reloaded["schedule"]["email"], "alerts@example.com")
+            self.assertEqual(reloaded["schedule"]["frequency"], "Daily")
+
+            # Disable schedule
+            cancel_sched = self.client.patch(
+                "/api/detection/reports/",
+                data=json.dumps({"enabled": False, "email": "alerts@example.com", "frequency": "Daily"}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(cancel_sched.status_code, 200)
+            self.assertFalse(cancel_sched.json()["schedule"]["enabled"])

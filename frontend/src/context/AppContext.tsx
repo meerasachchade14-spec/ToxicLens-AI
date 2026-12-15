@@ -131,6 +131,54 @@ export interface HistoryPageData {
   summary: HistorySummary;
 }
 
+export interface UserReportSummary {
+  type: "weekly" | "monthly";
+  title: string;
+  date: string;
+  size: string;
+  sizeBytes: number;
+  recordCount: number;
+  filename: string;
+  desc: string;
+}
+
+export interface UserReportSnapshotItem {
+  key: string;
+  label: string;
+  count: number;
+  percentage: number;
+  colorClass: string;
+}
+
+export interface UserReportLanguageItem {
+  language: string;
+  label: string;
+  count: number;
+  percentage: number;
+}
+
+export interface UserReportSchedule {
+  enabled: boolean;
+  email: string;
+  frequency: "Daily" | "Weekly" | "Monthly";
+  updatedAt: string | null;
+  deliveryMode?: string;
+}
+
+export interface UserReportsData {
+  generatedAt: string;
+  summaries: UserReportSummary[];
+  totalScans: number;
+  bullyingCount: number;
+  safeCount: number;
+  textCount: number;
+  ocrCount: number;
+  bySeverity: Record<string, number>;
+  toxicitySnapshot: UserReportSnapshotItem[];
+  languageScans: UserReportLanguageItem[];
+  schedule: UserReportSchedule;
+}
+
 interface AppContextType {
   user: UserProfile | null;
   authToken: string | null;
@@ -203,6 +251,16 @@ interface AppContextType {
   }) => Promise<HistoryPageData | null>;
   deleteHistoryRecord: (id: string) => Promise<boolean>;
   clearHistory: () => Promise<boolean>;
+  fetchUserReports: () => Promise<UserReportsData | null>;
+  updateReportSchedule: (params: {
+    enabled: boolean;
+    email: string;
+    frequency: "Daily" | "Weekly" | "Monthly";
+  }) => Promise<UserReportSchedule | null>;
+  downloadReportPdf: (
+    reportType: "weekly" | "monthly",
+    fallbackFilename?: string
+  ) => Promise<boolean>;
   markNotificationRead: (id: string) => void;
   addAdminLog: (action: string) => void;
   fetchAdminDashboard: () => Promise<AdminDashboardData | null>;
@@ -1177,6 +1235,196 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const fetchUserReports = async (): Promise<UserReportsData | null> => {
+    if (!authToken) {
+      return null;
+    }
+
+    try {
+      const res = await fetch(`${DETECTION_API_BASE_URL}/reports/`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (res.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        setUser(null);
+        return null;
+      }
+
+      if (!res.ok || !Array.isArray(data.summaries)) {
+        showToast(
+          (data.message as string) || "Unable to load user reports.",
+          "error"
+        );
+        return null;
+      }
+
+      return {
+        generatedAt:
+          typeof data.generatedAt === "string" ? data.generatedAt : "",
+        summaries: data.summaries as UserReportSummary[],
+        totalScans: typeof data.totalScans === "number" ? data.totalScans : 0,
+        bullyingCount:
+          typeof data.bullyingCount === "number" ? data.bullyingCount : 0,
+        safeCount: typeof data.safeCount === "number" ? data.safeCount : 0,
+        textCount: typeof data.textCount === "number" ? data.textCount : 0,
+        ocrCount: typeof data.ocrCount === "number" ? data.ocrCount : 0,
+        bySeverity:
+          data.bySeverity && typeof data.bySeverity === "object"
+            ? (data.bySeverity as Record<string, number>)
+            : {},
+        toxicitySnapshot: Array.isArray(data.toxicitySnapshot)
+          ? (data.toxicitySnapshot as UserReportSnapshotItem[])
+          : [],
+        languageScans: Array.isArray(data.languageScans)
+          ? (data.languageScans as UserReportLanguageItem[])
+          : [],
+        schedule:
+          data.schedule && typeof data.schedule === "object"
+            ? (data.schedule as UserReportSchedule)
+            : {
+                enabled: false,
+                email: user?.email || "",
+                frequency: "Weekly",
+                updatedAt: null,
+              },
+      };
+    } catch {
+      showToast("Unable to connect to reports server.", "error");
+      return null;
+    }
+  };
+
+  const updateReportSchedule = async (params: {
+    enabled: boolean;
+    email: string;
+    frequency: "Daily" | "Weekly" | "Monthly";
+  }): Promise<UserReportSchedule | null> => {
+    if (!authToken) {
+      showToast("Please log in again.", "error");
+      return null;
+    }
+
+    try {
+      const res = await fetch(`${DETECTION_API_BASE_URL}/reports/`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify(params),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (res.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        setUser(null);
+        return null;
+      }
+
+      if (!res.ok || !data.schedule || typeof data.schedule !== "object") {
+        showToast(
+          (data.message as string) || "Unable to update report schedule.",
+          "error"
+        );
+        return null;
+      }
+
+      showToast(
+        (data.message as string) || "Report schedule updated.",
+        params.enabled ? "success" : "info"
+      );
+      return data.schedule as UserReportSchedule;
+    } catch {
+      showToast("Unable to connect to reports server.", "error");
+      return null;
+    }
+  };
+
+  const downloadReportPdf = async (
+    reportType: "weekly" | "monthly",
+    fallbackFilename?: string
+  ): Promise<boolean> => {
+    if (!authToken) {
+      showToast("Please log in again to download reports.", "error");
+      return false;
+    }
+
+    try {
+      const res = await fetch(
+        `${DETECTION_API_BASE_URL}/reports/pdf/?type=${encodeURIComponent(
+          reportType
+        )}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        }
+      );
+
+      if (res.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        setUser(null);
+        showToast("Session expired. Please log in again.", "error");
+        return false;
+      }
+
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        showToast(
+          (errData.message as string) || "Unable to generate PDF report.",
+          "error"
+        );
+        return false;
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const match = /filename="([^"]+)"/i.exec(disposition);
+      const filename =
+        match?.[1] ||
+        fallbackFilename ||
+        `toxiclens_${reportType}_report.pdf`;
+
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+
+      showToast(`${filename} downloaded.`, "success");
+      return true;
+    } catch {
+      showToast("Unable to download PDF report.", "error");
+      return false;
+    }
+  };
+
   const markNotificationRead = (id: string) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
@@ -1971,6 +2219,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         fetchDetectionHistory,
         deleteHistoryRecord,
         clearHistory,
+        fetchUserReports,
+        updateReportSchedule,
+        downloadReportPdf,
         markNotificationRead,
         addAdminLog,
         fetchAdminDashboard,
