@@ -18,6 +18,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "authentication",
     "admin_panel",
+    "detection",
 ]
 
 MIDDLEWARE = [

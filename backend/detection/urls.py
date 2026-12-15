@@ -1,0 +1,8 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("preprocess/", views.preprocess_view, name="detection-preprocess"),
+    path("status/", views.pipeline_status, name="detection-status"),
+]

@@ -1,0 +1,234 @@
+from datetime import datetime, timezone
+import json
+from unittest.mock import patch
+
+from bson import ObjectId
+from django.test import Client, SimpleTestCase
+
+from authentication.utils import create_jwt, hash_password
+
+from .pipeline import prepare_detection_input, prepare_ocr_detection_input
+from .preprocessing import (
+    extract_emojis,
+    handle_hashtags,
+    handle_mentions,
+    handle_urls,
+    normalize_english_expressions,
+    normalize_hinglish_expressions,
+    normalize_punctuation_and_emojis,
+    normalize_repeated_characters,
+    normalize_unicode_and_entities,
+    normalize_whitespace,
+    preprocess_text,
+    remove_invisible_characters,
+    tokenize_text,
+)
+
+
+class NlpPreprocessingUnitTests(SimpleTestCase):
+    def test_preserves_original_text_verbatim(self):
+        raw = "  @User1 Check https://example.com/path!! YOU ARE stuuuupid 🙄🙄🙄  "
+        result = preprocess_text(raw, language="English")
+
+        self.assertEqual(result.original_text, raw)
+        self.assertNotEqual(result.cleaned_text, raw)
+        self.assertIn("<user>", result.cleaned_text)
+        self.assertIn("<url>", result.cleaned_text)
+        self.assertEqual(result.urls, ["https://example.com/path"])
+        self.assertEqual(result.mentions, ["User1"])
+        self.assertEqual(result.emojis, ["🙄", "🙄", "🙄"])
+
+    def test_unicode_entities_and_zero_width_evasion_while_keeping_zwj_emoji(self):
+        raw = "You &amp; your i\u200bd\u200ciot friends are ｓｔｕｐｉｄ 🤦‍♀️"
+        normalized = normalize_unicode_and_entities(raw)
+        cleaned = remove_invisible_characters(normalized)
+
+        self.assertIn("&", cleaned)
+        self.assertIn("idiot", cleaned)
+        self.assertIn("stupid", cleaned)
+        self.assertIn("🤦‍♀️", cleaned)
+
+        full = preprocess_text("f\u200duck you 🤦‍♀️")
+        self.assertIn("fuck", full.cleaned_text)
+        self.assertIn("🤦‍♀️", full.cleaned_text)
+
+    def test_urls_mentions_hashtags_and_emails(self):
+        text = "Email me@example.com or ping @Troll_99 at https://bad.link/x?a=1! #StopCyberBullying #hate_speech"
+        after_urls, urls = handle_urls(text)
+        after_mentions, mentions = handle_mentions(after_urls)
+        after_tags, hashtags = handle_hashtags(after_mentions)
+
+        self.assertEqual(urls, ["https://bad.link/x?a=1"])
+        self.assertEqual(mentions, ["Troll_99"])
+        self.assertEqual(hashtags, ["StopCyberBullying", "hate_speech"])
+        self.assertIn("me@example.com", after_tags)
+        self.assertIn("<user>", after_tags)
+        self.assertIn("<url>!", after_tags)
+        self.assertIn("Stop Cyber Bullying", after_tags)
+        self.assertIn("hate speech", after_tags)
+
+    def test_repeated_characters_and_whitespace(self):
+        self.assertEqual(
+            normalize_repeated_characters("killlll assss bewakoooof gaaaali"),
+            "kill ass bewakoof gaali",
+        )
+        self.assertEqual(
+            normalize_whitespace("  hello\t\tworld \n\n  here  "),
+            "hello world here",
+        )
+
+    def test_preserves_meaningful_emojis_punctuation_and_masked_profanity(self):
+        raw = "Oh brilliant!!!! Are you f***ing serious??? b!tch🙄😡..."
+        step = normalize_punctuation_and_emojis(raw)
+        self.assertIn("!!", step)
+        self.assertNotIn("!!!!", step)
+        self.assertIn("??", step)
+        self.assertNotIn("???", step)
+        self.assertIn("...", step)
+
+        emojis = extract_emojis(step)
+        self.assertEqual(emojis, ["🙄", "😡"])
+
+        tokens = tokenize_text(normalize_whitespace(step.lower()))
+        self.assertIn("f***ing", tokens)
+        self.assertIn("b!tch", tokens)
+        self.assertIn("🙄", tokens)
+        self.assertIn("😡", tokens)
+        self.assertIn("!!", tokens)
+        self.assertIn("??", tokens)
+
+    def test_english_expressions_and_negation_preservation(self):
+        result = preprocess_text("Don't be an idiot, u r NOT helping, stfu!!")
+        self.assertIn("do not", result.cleaned_text)
+        self.assertIn("not", result.tokens)
+        self.assertIn("idiot", result.tokens)
+        self.assertIn("shut the fuck up", result.cleaned_text)
+        self.assertFalse(result.metadata["stopwords_removed"])
+
+        self.assertEqual(
+            normalize_english_expressions("KYS! You can't talk."),
+            "kill yourself! You cannot talk.",
+        )
+
+    def test_hinglish_expressions_and_english_homograph_safety(self):
+        hinglish_raw = "Tu bht bada bewkoof h, tujhe kch nhi pata!! #SharamKaro"
+        res = preprocess_text(hinglish_raw)
+        self.assertEqual(res.language, "Hinglish")
+        self.assertIn("bahut", res.cleaned_text)
+        self.assertIn("bewakoof", res.cleaned_text)
+        self.assertIn("hai", res.cleaned_text)
+        self.assertIn("kuch", res.cleaned_text)
+        self.assertIn("nahi", res.cleaned_text)
+        self.assertIn("sharam karo", res.cleaned_text)
+
+        # English word "sale" must NOT be rewritten to Hinglish "saale" in English context.
+        english_sale = preprocess_text("This laptop is on sale today.", language="English")
+        self.assertIn("sale", english_sale.tokens)
+        self.assertNotIn("saale", english_sale.tokens)
+
+        # In Hinglish context, "sale" maps cleanly to "saale".
+        hinglish_sale = normalize_hinglish_expressions(
+            "chup reh sale bewkoof",
+            language="Hinglish",
+        )
+        self.assertIn("saale", hinglish_sale)
+        self.assertIn("bewakoof", hinglish_sale)
+
+    def test_hindi_devanagari_detection_and_preservation(self):
+        hindi_raw = "तुम बहुत बेवकूफ हो।"
+        res = preprocess_text(hindi_raw)
+        self.assertEqual(res.language, "Hindi")
+        self.assertEqual(res.original_text, hindi_raw)
+        self.assertIn("बेवकूफ", res.tokens)
+
+    def test_pipeline_text_and_ocr_helpers(self):
+        ocr_prepared = prepare_ocr_detection_input(
+            "  @bully  Tu   paagal   hai!!  ",
+            image_name="chat.png",
+            ocr_confidence=94.5,
+        )
+        payload = ocr_prepared.to_api_payload()
+        self.assertEqual(payload["sourceType"], "ocr")
+        self.assertEqual(payload["originalText"], "  @bully  Tu   paagal   hai!!  ")
+        self.assertEqual(payload["cleanedText"], "<user> tu pagal hai!!")
+        self.assertEqual(payload["ocrImageName"], "chat.png")
+        self.assertEqual(payload["ocrConfidence"], 94.5)
+        self.assertFalse(payload["pipelineStatus"]["modelConfigured"])
+
+        with self.assertRaises(ValueError):
+            prepare_detection_input("   ")
+
+
+class _InMemoryUsersCollection:
+    def __init__(self, users_list):
+        self._users = {u["_id"]: u for u in users_list}
+
+    def find_one(self, query):
+        target_id = query.get("_id")
+        return self._users.get(target_id)
+
+
+class DetectionPreprocessApiTests(SimpleTestCase):
+    def setUp(self):
+        self.client = Client()
+        user_id = ObjectId()
+        self.user_doc = {
+            "_id": user_id,
+            "name": "Tester",
+            "email": "tester@example.com",
+            "password_hash": hash_password("TestPass123!"),
+            "role": "user",
+            "verified": True,
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        }
+        self.fake_users = _InMemoryUsersCollection([self.user_doc])
+        self.token = create_jwt(self.user_doc)
+
+    def test_preprocess_requires_authentication(self):
+        resp = self.client.post(
+            "/api/detection/preprocess/",
+            data=json.dumps({"text": "hello"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 401)
+
+    def test_preprocess_endpoint_success_and_no_fake_prediction(self):
+        raw = "@user You're a stuuuupid bewkoof!! 🙄 https://t.co/abc"
+        with patch("authentication.views.get_users", return_value=self.fake_users):
+            resp = self.client.post(
+                "/api/detection/preprocess/",
+                data=json.dumps({"text": raw, "language": "Hinglish"}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.token}",
+            )
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertEqual(body["originalText"], raw)
+        self.assertIn("<user>", body["cleanedText"])
+        self.assertIn("<url>", body["cleanedText"])
+        self.assertIn("bewakoof", body["cleanedText"])
+        self.assertIn("🙄", body["tokens"])
+        self.assertFalse(body["pipelineStatus"]["modelConfigured"])
+        self.assertNotIn("isBullying", body)
+        self.assertNotIn("toxicityScore", body)
+
+    def test_preprocess_validation_and_status_endpoint(self):
+        with patch("authentication.views.get_users", return_value=self.fake_users):
+            bad_resp = self.client.post(
+                "/api/detection/preprocess/",
+                data=json.dumps({"text": "   "}),
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"Bearer {self.token}",
+            )
+            self.assertEqual(bad_resp.status_code, 400)
+
+            status_resp = self.client.get(
+                "/api/detection/status/",
+                HTTP_AUTHORIZATION=f"Bearer {self.token}",
+            )
+            self.assertEqual(status_resp.status_code, 200)
+            status_body = status_resp.json()
+            self.assertTrue(status_body["preprocessingReady"])
+            self.assertFalse(status_body["modelConfigured"])
+            self.assertFalse(status_body["ocrEngineConfigured"])
