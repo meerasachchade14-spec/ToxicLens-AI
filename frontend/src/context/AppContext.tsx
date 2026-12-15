@@ -45,6 +45,21 @@ export interface ScanRecord {
   ocrConfidence?: number;
 }
 
+export interface OcrExtractionResult {
+  imageName: string;
+  imageFormat: string;
+  width: number;
+  height: number;
+  fileSizeBytes: number;
+  hasText: boolean;
+  extractedText: string;
+  lines: { text: string; confidence: number }[];
+  lineCount: number;
+  ocrConfidence: number | null;
+  ocrEngine: string;
+  message: string;
+}
+
 export interface UserProfile {
   name: string;
   email: string;
@@ -132,6 +147,7 @@ interface AppContextType {
     text: string,
     language: "English" | "Hindi" | "Hinglish"
   ) => Promise<ScanRecord | null>;
+  extractOcrText: (file: File) => Promise<OcrExtractionResult | null>;
   deleteHistoryRecord: (id: string) => void;
   clearHistory: () => void;
   markNotificationRead: (id: string) => void;
@@ -1522,6 +1538,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const extractOcrText = async (
+    file: File
+  ): Promise<OcrExtractionResult | null> => {
+    if (!authToken) {
+      showToast("Please log in again to extract text from images.", "error");
+      return null;
+    }
+
+    const formData = new FormData();
+    formData.append("image", file);
+
+    try {
+      const res = await fetch(`${DETECTION_API_BASE_URL}/ocr/`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: formData,
+      });
+
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (res.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        setUser(null);
+        showToast(
+          (data.message as string) || "Session expired. Please log in again.",
+          "error"
+        );
+        return null;
+      }
+
+      if (!res.ok) {
+        showToast(
+          (data.message as string) || "Unable to extract text from image.",
+          "error"
+        );
+        return null;
+      }
+
+      const result: OcrExtractionResult = {
+        imageName:
+          typeof data.imageName === "string" ? data.imageName : file.name,
+        imageFormat:
+          typeof data.imageFormat === "string" ? data.imageFormat : "",
+        width: typeof data.width === "number" ? data.width : 0,
+        height: typeof data.height === "number" ? data.height : 0,
+        fileSizeBytes:
+          typeof data.fileSizeBytes === "number"
+            ? data.fileSizeBytes
+            : file.size,
+        hasText: Boolean(data.hasText),
+        extractedText:
+          typeof data.extractedText === "string" ? data.extractedText : "",
+        lines: Array.isArray(data.lines)
+          ? (data.lines as { text: string; confidence: number }[])
+          : [],
+        lineCount: typeof data.lineCount === "number" ? data.lineCount : 0,
+        ocrConfidence:
+          typeof data.ocrConfidence === "number" ? data.ocrConfidence : null,
+        ocrEngine: typeof data.ocrEngine === "string" ? data.ocrEngine : "",
+        message: typeof data.message === "string" ? data.message : "",
+      };
+
+      if (result.hasText) {
+        showToast("Text extracted from screenshot.", "success");
+      } else {
+        showToast("No readable text found in the uploaded image.", "info");
+      }
+
+      return result;
+    } catch {
+      showToast("Unable to connect to the OCR server.", "error");
+      return null;
+    }
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -1548,6 +1646,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         verifyResetOtp,
         resetUserPassword,
         analyzeText,
+        extractOcrText,
         deleteHistoryRecord,
         clearHistory,
         markNotificationRead,

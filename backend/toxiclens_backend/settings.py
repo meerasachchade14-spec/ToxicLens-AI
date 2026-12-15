@@ -78,8 +78,9 @@ JWT_EXPIRY_MINUTES = 60
 OTP_EXPIRY_MINUTES = 5
 OTP_MAX_ATTEMPTS = 5
 
-# Allow profile Base64 image JSON requests (2MB image + Base64 overhead).
-DATA_UPLOAD_MAX_MEMORY_SIZE = 4 * 1024 * 1024
+# Allow profile Base64 image JSON requests and 5MB OCR image uploads.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
+OCR_MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
 
 # AI/ML Toxicity Classification Model
 TOXICLENS_MODEL_NAME = os.getenv(

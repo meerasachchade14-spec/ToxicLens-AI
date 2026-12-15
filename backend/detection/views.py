@@ -9,6 +9,14 @@ from authentication.views import (
 
 from .inference import InferenceError, classify_text
 from .model_loader import ModelLoadError, get_model_status
+from .ocr_service import (
+    MAX_OCR_IMAGE_BYTES,
+    OcrEngineError,
+    OcrFileTooLargeError,
+    OcrValidationError,
+    extract_text_from_image_bytes,
+    get_ocr_status,
+)
 from .pipeline import prepare_detection_input
 from .preprocessing import SUPPORTED_LANGUAGES
 
@@ -102,6 +110,55 @@ def analyze_view(request):
 
 
 @csrf_exempt
+def ocr_extract_view(request):
+    """Validate uploaded screenshot and extract readable text via OCR (no classification)."""
+    method_error = require_post(request)
+    if method_error:
+        return method_error
+
+    _, auth_error = get_authenticated_user(request)
+    if auth_error:
+        return auth_error
+
+    uploaded_file = request.FILES.get("image") or request.FILES.get("file")
+    if uploaded_file is None:
+        return response(
+            "Please upload a PNG, JPG, or JPEG image file.",
+            400,
+        )
+
+    if getattr(uploaded_file, "size", 0) > MAX_OCR_IMAGE_BYTES:
+        max_mb = MAX_OCR_IMAGE_BYTES // (1024 * 1024)
+        return response(f"Image size must be less than {max_mb}MB.", 413)
+
+    image_bytes = uploaded_file.read()
+
+    try:
+        extraction = extract_text_from_image_bytes(
+            image_bytes,
+            filename=getattr(uploaded_file, "name", "") or "screenshot",
+            content_type=getattr(uploaded_file, "content_type", "") or "",
+        )
+    except OcrFileTooLargeError as exc:
+        return response(str(exc), 413)
+    except OcrValidationError as exc:
+        return response(str(exc), 400)
+    except OcrEngineError as exc:
+        return response(str(exc), 503)
+
+    msg = (
+        "Text extracted successfully"
+        if extraction.has_text
+        else "No readable text found in the uploaded image."
+    )
+    return response(
+        msg,
+        200,
+        **extraction.to_api_payload(),
+    )
+
+
+@csrf_exempt
 def pipeline_status(request):
     """Report current detection pipeline capabilities without simulated metrics."""
     if request.method != "GET":
@@ -112,11 +169,12 @@ def pipeline_status(request):
         return auth_error
 
     model_status = get_model_status()
+    ocr_status = get_ocr_status()
     return response(
         "Detection pipeline status fetched",
         200,
         preprocessingReady=True,
-        ocrEngineConfigured=False,
         supportedLanguages=list(SUPPORTED_LANGUAGES),
         **model_status,
+        **ocr_status,
     )

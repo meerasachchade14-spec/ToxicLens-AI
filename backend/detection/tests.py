@@ -1,11 +1,14 @@
 from datetime import datetime, timezone
+import io
 import json
 import math
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from bson import ObjectId
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase
+from PIL import Image, ImageDraw
 import torch
 
 from authentication.utils import create_jwt, hash_password
@@ -23,6 +26,13 @@ from .model_loader import (
     ModelLoadError,
     clear_model_cache,
     get_toxicity_model,
+)
+from .ocr_service import (
+    MAX_OCR_IMAGE_BYTES,
+    OcrEngineError,
+    OcrFileTooLargeError,
+    OcrValidationError,
+    extract_text_from_image_bytes,
 )
 from .pipeline import prepare_detection_input, prepare_ocr_detection_input
 from .preprocessing import (
@@ -248,7 +258,7 @@ class DetectionPreprocessApiTests(SimpleTestCase):
             status_body = status_resp.json()
             self.assertTrue(status_body["preprocessingReady"])
             self.assertTrue(status_body["modelConfigured"])
-            self.assertFalse(status_body["ocrEngineConfigured"])
+            self.assertTrue(status_body["ocrEngineConfigured"])
 
 
 class _FakeModel:
@@ -489,3 +499,183 @@ class AnalyzeApiTests(SimpleTestCase):
         self.assertEqual(body["prediction"]["category"], "Non-Toxic")
         self.assertEqual(body["prediction"]["severity"], "Low")
         self.assertGreater(body["prediction"]["confidence"], 90.0)
+
+
+def _render_test_image_bytes(
+    lines: list[str],
+    *,
+    fmt: str = "PNG",
+    bg_color: tuple[int, int, int] = (24, 24, 36),
+    text_color: tuple[int, int, int] = (245, 245, 255),
+) -> bytes:
+    img = Image.new("RGB", (640, 200), color=bg_color)
+    if lines:
+        draw = ImageDraw.Draw(img)
+        y = 40
+        for line in lines:
+            draw.text((30, y), line, fill=text_color, font_size=26)
+            y += 50
+    buf = io.BytesIO()
+    img.save(buf, format=fmt)
+    return buf.getvalue()
+
+
+class OcrServiceAndApiTests(SimpleTestCase):
+    def setUp(self):
+        self.client = Client()
+        user_doc = {
+            "_id": ObjectId(),
+            "name": "OCR Tester",
+            "email": "ocr@example.com",
+            "password_hash": hash_password("TestPass123!"),
+            "role": "user",
+            "verified": True,
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        }
+        self.fake_users = _InMemoryUsersCollection([user_doc])
+        self.token = create_jwt(user_doc)
+
+    def test_extracts_text_from_png_and_jpeg_without_classification(self):
+        png_bytes = _render_test_image_bytes(
+            ["Hello Discord user", "Please stop spamming!"],
+            fmt="PNG",
+        )
+        png_res = extract_text_from_image_bytes(
+            png_bytes,
+            filename="chat.png",
+            content_type="image/png",
+        )
+        self.assertTrue(png_res.has_text)
+        self.assertIn("Hello Discord user", png_res.extracted_text)
+        self.assertIn("Please stop spamming!", png_res.extracted_text)
+        self.assertIsNotNone(png_res.ocr_confidence)
+        self.assertEqual(png_res.image_format, "PNG")
+
+        jpg_bytes = _render_test_image_bytes(
+            ["Readable JPEG screenshot text"],
+            fmt="JPEG",
+        )
+        jpg_res = extract_text_from_image_bytes(
+            jpg_bytes,
+            filename="photo.jpg",
+            content_type="image/jpeg",
+        )
+        self.assertTrue(jpg_res.has_text)
+        self.assertIn("Readable JPEG screenshot text", jpg_res.extracted_text)
+        self.assertEqual(jpg_res.image_format, "JPEG")
+
+    def test_handles_image_with_no_readable_text(self):
+        blank_bytes = _render_test_image_bytes([], fmt="PNG", bg_color=(255, 255, 255))
+        res = extract_text_from_image_bytes(
+            blank_bytes,
+            filename="blank.png",
+            content_type="image/png",
+        )
+        self.assertFalse(res.has_text)
+        self.assertEqual(res.extracted_text, "")
+        self.assertEqual(res.line_count, 0)
+        self.assertIsNone(res.ocr_confidence)
+
+    def test_validates_file_type_magic_bytes_and_size(self):
+        with self.assertRaises(OcrValidationError):
+            extract_text_from_image_bytes(b"", filename="empty.png")
+
+        with self.assertRaises(OcrValidationError):
+            extract_text_from_image_bytes(
+                b"not a real png file",
+                filename="fake.png",
+                content_type="image/png",
+            )
+
+        with self.assertRaises(OcrValidationError):
+            extract_text_from_image_bytes(
+                _render_test_image_bytes(["hi"], fmt="PNG"),
+                filename="doc.txt",
+                content_type="text/plain",
+            )
+
+        oversized = b"\x89PNG\r\n\x1a\n" + (b"0" * MAX_OCR_IMAGE_BYTES)
+        with self.assertRaises(OcrFileTooLargeError):
+            extract_text_from_image_bytes(oversized, filename="big.png")
+
+    def test_ocr_api_endpoint_auth_validation_extraction_and_error_handling(self):
+        png_bytes = _render_test_image_bytes(
+            ["Screenshot text check 123"],
+            fmt="PNG",
+        )
+        upload = SimpleUploadedFile(
+            "screenshot.png",
+            png_bytes,
+            content_type="image/png",
+        )
+        unauth = self.client.post("/api/detection/ocr/", {"image": upload})
+        self.assertEqual(unauth.status_code, 401)
+
+        with patch("authentication.views.get_users", return_value=self.fake_users):
+            missing = self.client.post(
+                "/api/detection/ocr/",
+                {},
+                HTTP_AUTHORIZATION=f"Bearer {self.token}",
+            )
+            self.assertEqual(missing.status_code, 400)
+
+            bad_file = SimpleUploadedFile(
+                "evil.png",
+                b"plain text disguised as png",
+                content_type="image/png",
+            )
+            bad_resp = self.client.post(
+                "/api/detection/ocr/",
+                {"image": bad_file},
+                HTTP_AUTHORIZATION=f"Bearer {self.token}",
+            )
+            self.assertEqual(bad_resp.status_code, 400)
+
+            ok_upload = SimpleUploadedFile(
+                "screenshot.png",
+                png_bytes,
+                content_type="image/png",
+            )
+            ok_resp = self.client.post(
+                "/api/detection/ocr/",
+                {"image": ok_upload},
+                HTTP_AUTHORIZATION=f"Bearer {self.token}",
+            )
+            self.assertEqual(ok_resp.status_code, 200)
+            body = ok_resp.json()
+            self.assertTrue(body["hasText"])
+            self.assertIn("Screenshot text check 123", body["extractedText"])
+            self.assertNotIn("prediction", body)
+            self.assertNotIn("isToxic", body)
+
+            blank_upload = SimpleUploadedFile(
+                "blank.png",
+                _render_test_image_bytes([], fmt="PNG", bg_color=(255, 255, 255)),
+                content_type="image/png",
+            )
+            blank_resp = self.client.post(
+                "/api/detection/ocr/",
+                {"image": blank_upload},
+                HTTP_AUTHORIZATION=f"Bearer {self.token}",
+            )
+            self.assertEqual(blank_resp.status_code, 200)
+            blank_body = blank_resp.json()
+            self.assertFalse(blank_body["hasText"])
+            self.assertEqual(blank_body["extractedText"], "")
+
+            with patch(
+                "detection.views.extract_text_from_image_bytes",
+                side_effect=OcrEngineError("OCR runtime unavailable"),
+            ):
+                err_upload = SimpleUploadedFile(
+                    "screenshot.png",
+                    png_bytes,
+                    content_type="image/png",
+                )
+                err_resp = self.client.post(
+                    "/api/detection/ocr/",
+                    {"image": err_upload},
+                    HTTP_AUTHORIZATION=f"Bearer {self.token}",
+                )
+            self.assertEqual(err_resp.status_code, 503)

@@ -9,3 +9,5 @@ torch>=2.10
 transformers>=5.0
 sentencepiece>=0.2
 protobuf>=4.25
+pillow>=10.0
+rapidocr-onnxruntime>=1.2

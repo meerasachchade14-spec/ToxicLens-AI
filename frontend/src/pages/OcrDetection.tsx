@@ -1,5 +1,6 @@
 
 import React, { useRef, useState } from "react";
+import { useApp, type OcrExtractionResult } from "../context/AppContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
   Scan,
@@ -9,27 +10,49 @@ import {
   Eye,
   AlertCircle,
   FileImage,
+  RefreshCw,
+  Copy,
+  CheckCircle,
 } from "lucide-react";
 
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/jpg"];
+const ALLOWED_EXTENSIONS = [".png", ".jpg", ".jpeg"];
+
 export const OcrDetection: React.FC = () => {
+  const { extractOcrText, showToast } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [imageName, setImageName] = useState("");
   const [isDragging, setIsDragging] = useState(false);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [ocrResult, setOcrResult] = useState<OcrExtractionResult | null>(null);
+  const [ocrError, setOcrError] = useState<string | null>(null);
 
   const handleFileSelect = (file?: File) => {
     if (!file) return;
 
-    const allowedTypes = ["image/png", "image/jpeg", "image/jpg"];
+    const lowerName = file.name.toLowerCase();
+    const hasValidExtension = ALLOWED_EXTENSIONS.some((ext) =>
+      lowerName.endsWith(ext)
+    );
+    const hasValidMime =
+      !file.type || ALLOWED_MIME_TYPES.includes(file.type.toLowerCase());
 
-    if (!allowedTypes.includes(file.type)) {
-      alert("Please upload a PNG, JPG, or JPEG image.");
+    if (!hasValidExtension || !hasValidMime) {
+      showToast("Please upload a PNG, JPG, or JPEG image.", "error");
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert("Image size must be less than 5MB.");
+    if (file.size === 0) {
+      showToast("Selected image file is empty.", "error");
+      return;
+    }
+
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      showToast("Image size must be less than 5MB.", "error");
       return;
     }
 
@@ -40,7 +63,10 @@ export const OcrDetection: React.FC = () => {
       return imageUrl;
     });
 
+    setSelectedFile(file);
     setImageName(file.name);
+    setOcrResult(null);
+    setOcrError(null);
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
@@ -55,10 +81,45 @@ export const OcrDetection: React.FC = () => {
     }
 
     setSelectedImage(null);
+    setSelectedFile(null);
     setImageName("");
+    setOcrResult(null);
+    setOcrError(null);
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
+    }
+  };
+
+  const handleExtractText = async () => {
+    if (!selectedFile) {
+      showToast("Please upload a screenshot first.", "error");
+      return;
+    }
+
+    if (isExtracting) return;
+
+    setIsExtracting(true);
+    setOcrError(null);
+
+    try {
+      const result = await extractOcrText(selectedFile);
+      if (result) {
+        setOcrResult(result);
+      } else {
+        setOcrError(
+          "Unable to extract text from this image. Please try another screenshot."
+        );
+      }
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const handleCopyText = () => {
+    if (ocrResult?.extractedText) {
+      navigator.clipboard.writeText(ocrResult.extractedText);
+      showToast("Extracted text copied to clipboard!", "success");
     }
   };
 
@@ -74,7 +135,7 @@ export const OcrDetection: React.FC = () => {
 
         <p className="text-body text-text-sub mt-1">
           Upload screenshots from Discord, Twitter, Instagram, or other
-          platforms to extract text and detect harmful content.
+          platforms to extract readable text.
         </p>
       </div>
 
@@ -153,6 +214,7 @@ export const OcrDetection: React.FC = () => {
                   <div className="flex flex-wrap justify-center gap-3 mt-2">
 
                     <button
+                      type="button"
                       onClick={() => fileInputRef.current?.click()}
                       className="flex items-center gap-2 px-4 py-2 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 transition-all cursor-pointer"
                     >
@@ -161,6 +223,7 @@ export const OcrDetection: React.FC = () => {
                     </button>
 
                     <button
+                      type="button"
                       onClick={handleClear}
                       className="flex items-center gap-2 px-4 py-2 rounded-xl border border-danger/25 bg-danger/5 hover:bg-danger/10 text-nav font-bold text-danger transition-all cursor-pointer"
                     >
@@ -189,6 +252,7 @@ export const OcrDetection: React.FC = () => {
                   </div>
 
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       fileInputRef.current?.click();
@@ -228,54 +292,167 @@ export const OcrDetection: React.FC = () => {
           </GlassCard>
         </div>
 
-        {/* RIGHT SIDE: OCR INFORMATION */}
+        {/* RIGHT SIDE: OCR EXTRACTION */}
         <div className="lg:col-span-6">
 
-          <GlassCard className="p-8 min-h-[330px] flex flex-col items-center justify-center text-center gap-5">
-
-            <div className="w-20 h-20 rounded-2xl border border-dashed border-primary/30 bg-primary/5 flex items-center justify-center">
-              {selectedImage ? (
-                <Eye className="w-9 h-9 text-primary" />
-              ) : (
-                <Scan className="w-9 h-9 text-primary opacity-60" />
-              )}
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <h2 className="heading-card font-bold text-text-main">
-                {selectedImage
-                  ? "Screenshot Ready"
-                  : "Waiting for Screenshot"}
-              </h2>
-
-              <p className="text-body text-text-sub max-w-sm leading-relaxed">
-                {selectedImage
-                  ? "Your screenshot has been uploaded and is ready for OCR text extraction."
-                  : "Upload a screenshot to get started. Your selected image will appear here once uploaded."}
-              </p>
-            </div>
-
-            {selectedImage && (
-              <div className="w-full max-w-sm p-4 rounded-xl border border-primary/20 bg-primary/5 flex items-center gap-3 text-left">
-                <FileImage className="w-8 h-8 text-primary flex-shrink-0" />
-
-                <div className="flex flex-col min-w-0">
-                  <span className="text-nav font-bold text-text-main">
-                    Selected File
-                  </span>
-
-                  <span className="text-label text-text-sub truncate">
-                    {imageName}
-                  </span>
-                </div>
+          {isExtracting ? (
+            <GlassCard className="p-8 min-h-[330px] flex flex-col items-center justify-center text-center gap-5">
+              <div className="w-20 h-20 rounded-2xl border border-primary/30 bg-primary/10 flex items-center justify-center">
+                <RefreshCw className="w-9 h-9 text-primary animate-spin" />
               </div>
-            )}
 
-            <span className="text-label text-text-sub">
-              OCR extraction and AI analysis will appear here.
-            </span>
+              <div className="flex flex-col gap-2">
+                <h2 className="heading-card font-bold text-text-main">
+                  Extracting Readable Text...
+                </h2>
+                <p className="text-body text-text-sub max-w-sm leading-relaxed">
+                  Running OCR on your uploaded screenshot. Please wait.
+                </p>
+              </div>
+            </GlassCard>
+          ) : ocrResult ? (
+            ocrResult.hasText ? (
+              <GlassCard className="p-6 min-h-[330px] flex flex-col gap-5 text-left">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle className="w-5 h-5 text-success" />
+                    <h2 className="heading-card font-bold text-text-main">
+                      Extracted Text
+                    </h2>
+                  </div>
 
-          </GlassCard>
+                  <div className="flex items-center gap-2">
+                    {ocrResult.ocrConfidence !== null && (
+                      <span className="px-3 py-1 rounded-full border border-primary/25 bg-primary/10 text-label font-bold text-primary font-mono">
+                        {ocrResult.ocrConfidence}% OCR Confidence
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleCopyText}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-glass bg-surface-glass text-label font-bold text-text-main hover:border-primary/40 transition-colors cursor-pointer"
+                      title="Copy extracted text"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      Copy
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/40 max-h-[260px] overflow-y-auto">
+                  <pre className="text-body font-mono text-text-main whitespace-pre-wrap break-words select-all leading-relaxed">
+                    {ocrResult.extractedText}
+                  </pre>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass pt-4">
+                  <span className="text-label text-text-sub font-mono">
+                    {ocrResult.lineCount} line{ocrResult.lineCount === 1 ? "" : "s"} · {ocrResult.imageFormat} · {ocrResult.width}×{ocrResult.height}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={handleExtractText}
+                    disabled={isExtracting}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 transition-all cursor-pointer"
+                  >
+                    <Scan className="w-4 h-4 text-primary" />
+                    Re-extract Text
+                  </button>
+                </div>
+              </GlassCard>
+            ) : (
+              <GlassCard className="p-8 min-h-[330px] flex flex-col items-center justify-center text-center gap-5">
+                <div className="w-20 h-20 rounded-2xl border border-dashed border-warning/40 bg-warning/10 flex items-center justify-center">
+                  <AlertCircle className="w-9 h-9 text-warning" />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <h2 className="heading-card font-bold text-text-main">
+                    No Readable Text Found
+                  </h2>
+                  <p className="text-body text-text-sub max-w-sm leading-relaxed">
+                    No readable text could be detected in this image. Try uploading a clearer or higher-contrast screenshot.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleExtractText}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 transition-all cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4 text-primary" />
+                  Retry Extraction
+                </button>
+              </GlassCard>
+            )
+          ) : (
+            <GlassCard className="p-8 min-h-[330px] flex flex-col items-center justify-center text-center gap-5">
+
+              <div className="w-20 h-20 rounded-2xl border border-dashed border-primary/30 bg-primary/5 flex items-center justify-center">
+                {selectedImage ? (
+                  <Eye className="w-9 h-9 text-primary" />
+                ) : (
+                  <Scan className="w-9 h-9 text-primary opacity-60" />
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <h2 className="heading-card font-bold text-text-main">
+                  {selectedImage
+                    ? "Screenshot Ready"
+                    : "Waiting for Screenshot"}
+                </h2>
+
+                <p className="text-body text-text-sub max-w-sm leading-relaxed">
+                  {selectedImage
+                    ? "Your screenshot has been uploaded and is ready for OCR text extraction."
+                    : "Upload a screenshot to get started. Your extracted text will appear here once processed."}
+                </p>
+              </div>
+
+              {selectedImage && (
+                <>
+                  <div className="w-full max-w-sm p-4 rounded-xl border border-primary/20 bg-primary/5 flex items-center gap-3 text-left">
+                    <FileImage className="w-8 h-8 text-primary flex-shrink-0" />
+
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-nav font-bold text-text-main">
+                        Selected File
+                      </span>
+
+                      <span className="text-label text-text-sub truncate">
+                        {imageName}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleExtractText}
+                    disabled={isExtracting}
+                    className="flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-nav font-bold shadow-lg shadow-primary/20 hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <Scan className="w-4 h-4" />
+                    Extract Text
+                  </button>
+                </>
+              )}
+
+              {ocrError && (
+                <p className="text-label font-semibold text-danger max-w-sm">
+                  {ocrError}
+                </p>
+              )}
+
+              {!selectedImage && (
+                <span className="text-label text-text-sub">
+                  Extracted OCR text will appear here.
+                </span>
+              )}
+
+            </GlassCard>
+          )}
         </div>
       </div>
     </div>
