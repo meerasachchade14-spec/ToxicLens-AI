@@ -1,6 +1,6 @@
 
 import React from "react";
-import { useApp } from "../context/AppContext";
+import { useApp, type ScanRecord, type ViewType } from "../context/AppContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
   Activity,
@@ -18,17 +18,12 @@ import {
   Image,
   BrainCircuit,
   Gauge,
-  TrendingUp,
   CircleDot,
-  ChevronDown,
-  Bell,
-  Search,
   Radar,
   Network,
   LockKeyhole,
   Cpu,
   Layers3,
-  Eye,
   ShieldCheck,
 } from "lucide-react";
 
@@ -161,7 +156,7 @@ const SeverityDonut: React.FC<{
 
 /* Recent analysis severity graph */
 const SeverityPattern: React.FC<{
-  history: any[];
+  history: ScanRecord[];
 }> = ({ history }) => {
   const records = [...history].slice(0, 12).reverse();
   const severityValue: Record<string, number> = {
@@ -479,7 +474,7 @@ export const DashboardHome: React.FC = () => {
     },
   ];
 
-  const navigate = (view: string) => setView(view as any);
+  const navigate = (view: ViewType) => setView(view);
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto bg-[#090E20] text-white">

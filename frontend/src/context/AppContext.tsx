@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 
 export type ViewType =
   | "landing"
@@ -502,6 +502,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [notifications, setNotifications] = useState<SystemNotification[]>(initialNotifications);
   const [adminLogs, setAdminLogs] = useState<AdminLog[]>(initialAdminLogs);
   const [toasts, setToasts] = useState<{ id: string; message: string; type: "success" | "error" | "info" }[]>([]);
+  const toastCounterRef = useRef(0);
 
   useEffect(() => {
     localStorage.setItem("currentView", currentView);
@@ -511,11 +512,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // The avatar is fetched from MongoDB whenever the authenticated session starts.
   useEffect(() => {
     if (user) {
-      const { avatar: _avatar, ...userWithoutAvatar } = user;
-      localStorage.setItem(
-        "user",
-        JSON.stringify({ ...userWithoutAvatar, avatar: "" })
-      );
+      const userWithoutAvatar: UserProfile = { ...user, avatar: "" };
+      localStorage.setItem("user", JSON.stringify(userWithoutAvatar));
     } else {
       localStorage.removeItem("user");
     }
@@ -537,7 +535,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const showToast = (message: string, type: "success" | "error" | "info" = "success") => {
-    const id = Math.random().toString(36).substring(2, 9);
+    toastCounterRef.current += 1;
+    const id = `toast-${toastCounterRef.current}`;
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => removeToast(id), 4000);
   };
@@ -640,7 +639,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     let loginRes: Response;
-    let loginData: Record<string, unknown> = {};
+    let loginData: Record<string, unknown>;
     try {
       loginRes = await fetch(`${ADMIN_API_BASE_URL}/login/`, {
         method: "POST",
@@ -680,7 +679,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     let verifyRes: Response;
-    let verifyData: Record<string, unknown> = {};
+    let verifyData: Record<string, unknown>;
     try {
       verifyRes = await fetch(`${ADMIN_API_BASE_URL}/verify/`, {
         method: "GET",

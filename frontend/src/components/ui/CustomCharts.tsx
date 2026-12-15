@@ -346,14 +346,17 @@ export const PieChart: React.FC<PieChartProps> = ({ data, size = 180 }) => {
   const cy = 70;
   const circumference = 2 * Math.PI * radius; // 314.15
 
-  let accumulatedPercentage = 0;
-
-  const slices = data.map((d) => {
+  const slices = data.map((d, index) => {
     const percentage = total > 0 ? (d.value / total) * 100 : 0;
+    const accumulatedPercentage =
+      total > 0
+        ? (data.slice(0, index).reduce((sum, item) => sum + item.value, 0) /
+            total) *
+          100
+        : 0;
     const strokeDashOffset = circumference - (percentage * circumference) / 100;
     const strokeDashArray = `${circumference}`;
     const rotate = (accumulatedPercentage * 360) / 100;
-    accumulatedPercentage += percentage;
 
     return {
       percentage,
