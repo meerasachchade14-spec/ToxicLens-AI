@@ -354,14 +354,20 @@ export const HistoryPage: React.FC = () => {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-text-sub font-semibold">Bullying Category:</span>
-                  <span className="text-text-main font-bold">{selectedScan.category}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-text-sub font-semibold">Emotion Signature:</span>
-                  <span className="text-text-main font-bold inline-flex items-center gap-1">
-                    <Smile className="w-4 h-4 text-accent" /> {selectedScan.emotion}
+                  <span className="text-text-main font-bold">
+                    {selectedScan.categories && selectedScan.categories.length > 0
+                      ? selectedScan.categories.join(", ")
+                      : selectedScan.category}
                   </span>
                 </div>
+                {selectedScan.emotion && (
+                  <div className="flex justify-between">
+                    <span className="text-text-sub font-semibold">Emotion Signature:</span>
+                    <span className="text-text-main font-bold inline-flex items-center gap-1">
+                      <Smile className="w-4 h-4 text-accent" /> {selectedScan.emotion}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Explainable AI */}

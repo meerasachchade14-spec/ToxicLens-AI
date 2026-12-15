@@ -84,7 +84,7 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 4 * 1024 * 1024
 # AI/ML Toxicity Classification Model
 TOXICLENS_MODEL_NAME = os.getenv(
     "TOXICLENS_MODEL_NAME",
-    "unitary/multilingual-toxic-xlm-roberta",
+    "unitary/toxic-bert",
 ).strip()
 TOXICLENS_MODEL_DEVICE = os.getenv("TOXICLENS_MODEL_DEVICE", "").strip() or None
 TOXICLENS_MODEL_MAX_LENGTH = int(

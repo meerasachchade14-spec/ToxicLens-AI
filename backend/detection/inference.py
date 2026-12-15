@@ -52,6 +52,16 @@ class InferenceError(RuntimeError):
     """Raised when model inference fails unexpectedly."""
 
 
+_HEAD_DISPLAY_NAMES: dict[str, str] = {
+    "toxic": "toxicity",
+    "severe_toxic": "severe toxicity",
+    "obscene": "profanity/obscene",
+    "threat": "threat",
+    "insult": "insult",
+    "identity_hate": "identity hate",
+}
+
+
 @dataclass(frozen=True)
 class ToxicityPrediction:
     """Structured ML classification result returned by the inference engine."""
@@ -63,6 +73,7 @@ class ToxicityPrediction:
     primary_category: str
     categories: list[str]
     label_scores: dict[str, float]
+    explanation: str
     model_name: str
     prepared: PreparedDetectionInput
 
@@ -82,6 +93,7 @@ class ToxicityPrediction:
             "category": self.primary_category,
             "categories": self.categories,
             "labelScores": self.label_scores,
+            "explanation": self.explanation,
             "modelName": self.model_name,
         }
         return base
@@ -215,6 +227,70 @@ def _compute_confidence_and_score(
     return toxicity_score, confidence
 
 
+def _format_head_scores(items: list[tuple[str, float]], limit: int = 3) -> str:
+    formatted = [
+        f"{_HEAD_DISPLAY_NAMES.get(label, label)} ({score * 100:.1f}%)"
+        for label, score in items[:limit]
+    ]
+    return ", ".join(formatted)
+
+
+def _build_explanation(
+    scores: dict[str, float],
+    *,
+    is_toxic: bool,
+    toxicity_score: float,
+    confidence: float,
+    severity: str,
+    primary_category: str,
+    categories: list[str],
+    language: str,
+    model_name: str,
+    category_threshold: float,
+) -> str:
+    ranked = sorted(scores.items(), key=lambda item: -item[1])
+    active_heads = [(k, v) for k, v in ranked if v >= category_threshold]
+    borderline_heads = [
+        (k, v) for k, v in ranked if 0.25 <= v < category_threshold
+    ]
+
+    if is_toxic:
+        cat_summary = (
+            f"Primary category: {primary_category} "
+            f"(detected: {', '.join(categories)})."
+            if categories
+            else f"Primary category: {primary_category}."
+        )
+        head_source = active_heads or ranked[:2]
+        head_summary = (
+            f" Highest model probabilities: {_format_head_scores(head_source, limit=4)}."
+        )
+        caution = (
+            " Confidence is moderate near the decision threshold; human review is recommended."
+            if confidence < 65.0
+            else ""
+        )
+        return (
+            f"The {model_name} classifier flagged this {language} input as toxic "
+            f"({toxicity_score:.1f}% toxicity score, {confidence:.1f}% confidence, "
+            f"{severity} severity). {cat_summary}{head_summary}{caution}"
+        )
+
+    if borderline_heads:
+        return (
+            f"The {model_name} classifier evaluated this {language} input as non-toxic "
+            f"({toxicity_score:.1f}% toxicity score, {confidence:.1f}% confidence), "
+            f"with mild borderline signals in {_format_head_scores(borderline_heads, limit=3)} "
+            f"below the classification threshold; review nuanced context if needed."
+        )
+
+    return (
+        f"The {model_name} classifier evaluated this {language} input as non-toxic "
+        f"({toxicity_score:.1f}% toxicity score, {confidence:.1f}% confidence); "
+        f"all toxicity heads scored below threshold ({_format_head_scores(ranked, limit=3)})."
+    )
+
+
 def classify_prepared_input(
     prepared: PreparedDetectionInput,
     *,
@@ -281,6 +357,18 @@ def classify_prepared_input(
     toxicity_score, confidence = _compute_confidence_and_score(
         scores, is_toxic=is_toxic
     )
+    explanation = _build_explanation(
+        scores,
+        is_toxic=is_toxic,
+        toxicity_score=toxicity_score,
+        confidence=confidence,
+        severity=severity,
+        primary_category=primary_category,
+        categories=categories,
+        language=prepared.preprocessed.language,
+        model_name=loaded.model_name,
+        category_threshold=cfg.category_threshold,
+    )
 
     return ToxicityPrediction(
         is_toxic=is_toxic,
@@ -290,6 +378,7 @@ def classify_prepared_input(
         primary_category=primary_category,
         categories=categories,
         label_scores=scores,
+        explanation=explanation,
         model_name=loaded.model_name,
         prepared=prepared,
     )

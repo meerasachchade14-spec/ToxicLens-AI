@@ -32,8 +32,11 @@ export interface ScanRecord {
   confidence: number;
   toxicityScore: number;
   severity: "Low" | "Medium" | "High" | "Extreme";
-  category: "Safe" | "Harassment" | "Hate Speech" | "Threat" | "Insult" | "Sexual Harassment";
-  emotion: "Anger" | "Fear" | "Sadness" | "Neutral" | "Surprise";
+  category: string;
+  categories?: string[];
+  labelScores?: Record<string, number>;
+  modelName?: string;
+  emotion?: "Anger" | "Fear" | "Sadness" | "Neutral" | "Surprise";
   language: "English" | "Hindi" | "Hinglish";
   flaggedWords: string[];
   explanation: string;
@@ -125,8 +128,10 @@ interface AppContextType {
     password: string,
     confirmPassword: string
   ) => Promise<boolean>;
-  runMockTextAnalysis: (text: string, language: "English" | "Hindi" | "Hinglish") => ScanRecord;
-  runMockOcrAnalysis: (imageName: string, text: string) => ScanRecord;
+  analyzeText: (
+    text: string,
+    language: "English" | "Hindi" | "Hinglish"
+  ) => Promise<ScanRecord | null>;
   deleteHistoryRecord: (id: string) => void;
   clearHistory: () => void;
   markNotificationRead: (id: string) => void;
@@ -283,6 +288,7 @@ const BACKEND_BASE_URL = (
 
 const API_BASE_URL = `${BACKEND_BASE_URL}/api/auth`;
 const ADMIN_API_BASE_URL = `${BACKEND_BASE_URL}/api/admin`;
+const DETECTION_API_BASE_URL = `${BACKEND_BASE_URL}/api/detection`;
 
 const DASHBOARD_VIEWS: ViewType[] = [
   "dashboard",
@@ -1385,140 +1391,135 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // Advanced Mock NLP Processing Engine
-  const runMockTextAnalysis = (text: string, language: "English" | "Hindi" | "Hinglish"): ScanRecord => {
-    const textLower = text.toLowerCase();
-    let isBullying = false;
-    let confidence = 40 + Math.floor(Math.random() * 30);
-    let toxicityScore = 10 + Math.floor(Math.random() * 30);
-    let severity: "Low" | "Medium" | "High" | "Extreme" = "Low";
-    let category: "Safe" | "Harassment" | "Hate Speech" | "Threat" | "Insult" | "Sexual Harassment" = "Safe";
-    let emotion: "Anger" | "Fear" | "Sadness" | "Neutral" | "Surprise" = "Neutral";
-    let flaggedWords: string[] = [];
-    let explanation = "The text has been analyzed and classified as safe. No cyberbullying indicators found.";
-    let safeRewrite = "";
+  // Real backend NLP preprocessing + AI/ML toxicity classification
+  const analyzeText = async (
+    text: string,
+    language: "English" | "Hindi" | "Hinglish"
+  ): Promise<ScanRecord | null> => {
+    if (!authToken) {
+      showToast("Please log in again to analyze text.", "error");
+      return null;
+    }
 
-    const threats = ["kill", "die", "murder", "marn", "address", "stalk", "find you", "badla", "goli"];
-    const hateSpeech = ["hate", "gay", "black", "foreigner", "religion", "bihaari", "kaleshi", "bhangi", "katua", "chamar", "mulla", "racial", "immigrant"];
-    const insults = ["stupid", "idiot", "loser", "dumb", "bewakoof", "chutiya", "kamine", "gadha", "pagal", "sallu", "moti", "motu", "scum", "ugly", "bastard"];
-    const sexual = ["sexy", "bitch", "slut", "randi", "saali", "rape", "nude", "porn", "rand", "harass"];
+    if (!text.trim()) {
+      showToast("Please enter some text to analyze.", "error");
+      return null;
+    }
 
-    const checkPhrases = (list: string[]) => {
-      const found: string[] = [];
-      list.forEach((word) => {
-        if (textLower.includes(word)) {
-          found.push(word);
-        }
+    try {
+      const res = await fetch(`${DETECTION_API_BASE_URL}/analyze/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          text,
+          language,
+          sourceType: "text",
+        }),
       });
-      return found;
-    };
 
-    const foundThreats = checkPhrases(threats);
-    const foundHate = checkPhrases(hateSpeech);
-    const foundInsults = checkPhrases(insults);
-    const foundSexual = checkPhrases(sexual);
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
 
-    if (foundThreats.length > 0) {
-      isBullying = true;
-      category = "Threat";
-      severity = "Extreme";
-      emotion = "Fear";
-      confidence = 92 + Math.floor(Math.random() * 7);
-      toxicityScore = 90 + Math.floor(Math.random() * 9);
-      flaggedWords = foundThreats;
-      explanation = `Highly dangerous content: The system detected direct threats ('${flaggedWords.join("', '")}') suggesting potential physical harm or geolocation intimidation.`;
-      safeRewrite = "I am very upset by this situation and would like to resolve it through proper support channels.";
-    } else if (foundSexual.length > 0) {
-      isBullying = true;
-      category = "Sexual Harassment";
-      severity = "High";
-      emotion = "Anger";
-      confidence = 88 + Math.floor(Math.random() * 10);
-      toxicityScore = 85 + Math.floor(Math.random() * 12);
-      flaggedWords = foundSexual;
-      explanation = `Sexually abusive terms detected ('${flaggedWords.join("', '")}') targeting a person or displaying highly inappropriate sexual harassment.`;
-      safeRewrite = "I request you to maintain professional boundaries and refrain from inappropriate comments.";
-    } else if (foundHate.length > 0) {
-      isBullying = true;
-      category = "Hate Speech";
-      severity = "High";
-      emotion = "Anger";
-      confidence = 90 + Math.floor(Math.random() * 8);
-      toxicityScore = 80 + Math.floor(Math.random() * 15);
-      flaggedWords = foundHate;
-      explanation = `Bias indicators detected ('${flaggedWords.join("', '")}') suggesting discrimination or hate speech targeted against specific community traits (race, religion, nationality, or caste).`;
-      safeRewrite = "We have different backgrounds, but let's maintain respect for all communities.";
-    } else if (foundInsults.length > 0) {
-      isBullying = true;
-      category = "Insult";
-      severity = "Medium";
-      emotion = "Sadness";
-      confidence = 82 + Math.floor(Math.random() * 12);
-      toxicityScore = 65 + Math.floor(Math.random() * 20);
-      flaggedWords = foundInsults;
-      explanation = `Insulting/offensive words found ('${flaggedWords.join("', '")}') that target another individual's mental ability, weight, or character in a derogatory manner.`;
-      safeRewrite = "I disagree with your view, let's keep the discussion focused on the topic.";
-    } else if (textLower.includes("🙄") || textLower.includes("lazy") || textLower.includes("whatever") || textLower.includes("genius")) {
-      isBullying = true;
-      category = "Insult";
-      severity = "Low";
-      emotion = "Anger";
-      confidence = 70 + Math.floor(Math.random() * 15);
-      toxicityScore = 55 + Math.floor(Math.random() * 15);
-      flaggedWords = textLower.match(/(genius|lazy|whatever|🙄)/gi) || ["sarcastic tone"];
-      explanation = "Sarcasm analysis flags this comment as passive-aggressive verbal bullying directed at mock users.";
-      safeRewrite = "I have concerns regarding the speed or quality of this process.";
+      if (res.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        setUser(null);
+        showToast(
+          (data.message as string) || "Session expired. Please log in again.",
+          "error"
+        );
+        return null;
+      }
+
+      if (!res.ok || !data.prediction || typeof data.prediction !== "object") {
+        showToast(
+          (data.message as string) || "Unable to analyze text right now.",
+          "error"
+        );
+        return null;
+      }
+
+      const pred = data.prediction as {
+        isToxic?: boolean;
+        isBullying?: boolean;
+        toxicityScore?: number;
+        confidence?: number;
+        severity?: ScanRecord["severity"];
+        category?: string;
+        categories?: string[];
+        labelScores?: Record<string, number>;
+        explanation?: string;
+        modelName?: string;
+      };
+
+      const isToxic = Boolean(pred.isToxic ?? pred.isBullying);
+      const validSeverities: ScanRecord["severity"][] = [
+        "Low",
+        "Medium",
+        "High",
+        "Extreme",
+      ];
+      const severity: ScanRecord["severity"] =
+        pred.severity && validSeverities.includes(pred.severity)
+          ? pred.severity
+          : "Low";
+
+      const resolvedLanguage =
+        data.language === "English" ||
+        data.language === "Hindi" ||
+        data.language === "Hinglish"
+          ? data.language
+          : language;
+
+      const newScan: ScanRecord = {
+        id: `SCN-${Date.now().toString(36).toUpperCase()}`,
+        timestamp: new Date().toISOString().replace("T", " ").substring(0, 16),
+        content:
+          typeof data.originalText === "string" ? data.originalText : text,
+        type: "text",
+        isBullying: isToxic,
+        confidence: Number((Number(pred.confidence) || 0).toFixed(1)),
+        toxicityScore: Number((Number(pred.toxicityScore) || 0).toFixed(1)),
+        severity,
+        category: pred.category || (isToxic ? "Harassment" : "Non-Toxic"),
+        categories: Array.isArray(pred.categories) ? pred.categories : [],
+        labelScores:
+          pred.labelScores && typeof pred.labelScores === "object"
+            ? pred.labelScores
+            : undefined,
+        modelName: pred.modelName,
+        language: resolvedLanguage,
+        flaggedWords: [],
+        explanation: pred.explanation || "",
+        safeRewrite: "",
+      };
+
+      setHistory((prev) => [newScan, ...prev]);
+
+      if (user) {
+        setUser((prev) =>
+          prev ? { ...prev, scanCount: prev.scanCount + 1 } : null
+        );
+      }
+
+      if (isToxic) {
+        showToast("Toxicity detected by ToxicLens AI.", "error");
+        addAdminLog("Toxic Comment Detected");
+      } else {
+        showToast("Comment analyzed: Non-Toxic.", "success");
+      }
+
+      return newScan;
+    } catch {
+      showToast("Unable to connect to the detection server.", "error");
+      return null;
     }
-
-    const newScan: ScanRecord = {
-      id: "SCN-" + (100 + history.length + 1),
-      timestamp: new Date().toISOString().replace("T", " ").substring(0, 16),
-      content: text,
-      type: "text",
-      isBullying,
-      confidence,
-      toxicityScore,
-      severity,
-      category,
-      emotion,
-      language,
-      flaggedWords,
-      explanation,
-      safeRewrite,
-    };
-
-    setHistory((prev) => [newScan, ...prev]);
-
-    if (user) {
-      setUser((prev) => prev ? { ...prev, scanCount: prev.scanCount + 1 } : null);
-    }
-
-    if (isBullying) {
-      showToast("Bullying detected! ToxicLens flagged this comment.", "error");
-      addAdminLog("Bullying Comment Flagged");
-    } else {
-      showToast("Comment scanned: Classified as SAFE.", "success");
-    }
-
-    return newScan;
-  };
-
-  const runMockOcrAnalysis = (imageName: string, text: string): ScanRecord => {
-    const textScan = runMockTextAnalysis(text, "English");
-    const ocrScan: ScanRecord = {
-      ...textScan,
-      id: "OCR-" + (200 + history.length + 1),
-      type: "ocr",
-      ocrImageName: imageName,
-      ocrConfidence: 90 + Math.floor(Math.random() * 9),
-    };
-
-    setHistory((prev) => {
-      const filtered = prev.filter((r) => r.id !== textScan.id);
-      return [ocrScan, ...filtered];
-    });
-
-    return ocrScan;
   };
 
   return (
@@ -1546,8 +1547,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         forgotPassword,
         verifyResetOtp,
         resetUserPassword,
-        runMockTextAnalysis,
-        runMockOcrAnalysis,
+        analyzeText,
         deleteHistoryRecord,
         clearHistory,
         markNotificationRead,

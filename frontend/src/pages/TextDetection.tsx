@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 
 export const TextDetection: React.FC = () => {
-  const { runMockTextAnalysis, showToast } = useApp();
+  const { analyzeText, showToast } = useApp();
   const [inputText, setInputText] = useState("");
   const [selectedLang, setSelectedLang] = useState<"English" | "Hindi" | "Hinglish">(() => {
     const saved = localStorage.getItem("toxiclens_default_lang");
@@ -48,21 +48,25 @@ export const TextDetection: React.FC = () => {
     },
   ];
 
-  const handleAnalyze = () => {
+  const handleAnalyze = async () => {
     if (!inputText.trim()) {
       showToast("Please enter some text to analyze", "error");
       return;
     }
 
+    if (isAnalyzing) return;
+
     setIsAnalyzing(true);
     setResult(null);
 
-    // Simulate AI Transformer latency
-    setTimeout(() => {
-      const scanResult = runMockTextAnalysis(inputText, selectedLang);
-      setResult(scanResult);
+    try {
+      const scanResult = await analyzeText(inputText, selectedLang);
+      if (scanResult) {
+        setResult(scanResult);
+      }
+    } finally {
       setIsAnalyzing(false);
-    }, 1500);
+    }
   };
 
   const handleClear = () => {
@@ -78,17 +82,65 @@ export const TextDetection: React.FC = () => {
     showToast(`Loaded: ${preset.label}`, "info");
   };
 
-  // Mock voice recorder input
+  // Browser Speech-to-Text input (no mock transcript fallback)
   const handleVoiceInput = () => {
+    const speechWindow = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+      };
+    };
+
+    const SpeechRecognitionCtor =
+      speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+
+    if (!SpeechRecognitionCtor) {
+      showToast("Voice input is not supported in this browser.", "error");
+      return;
+    }
+
     if (isRecording) {
       setIsRecording(false);
-      setInputText("Aap bilkul chutiya hain, sharam nahi aati?");
-      setSelectedLang("Hinglish");
-      showToast("Voice input captured! Hinglish detected.", "success");
-    } else {
-      setIsRecording(true);
-      showToast("Listening... Speak now.", "info");
+      return;
     }
+
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = selectedLang === "Hindi" ? "hi-IN" : "en-US";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || "";
+      if (transcript.trim()) {
+        setInputText((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        showToast("Voice input captured.", "success");
+      }
+    };
+    recognition.onerror = () => {
+      setIsRecording(false);
+      showToast("Unable to capture voice input.", "error");
+    };
+    recognition.onend = () => {
+      setIsRecording(false);
+    };
+
+    setIsRecording(true);
+    showToast("Listening... Speak now.", "info");
+    recognition.start();
   };
 
   const handleCopyRewrite = () => {
@@ -297,9 +349,13 @@ export const TextDetection: React.FC = () => {
 
                 {/* Category metadata */}
                 <div className="flex flex-col gap-3.5 py-1">
-                  <div className="flex items-center justify-between text-body border-b border-glass pb-2">
+                  <div className="flex items-center justify-between gap-4 text-body border-b border-glass pb-2">
                     <span className="text-text-sub font-semibold">Abuse Category:</span>
-                    <span className="text-text-main font-bold">{result.category}</span>
+                    <span className="text-text-main font-bold text-right">
+                      {result.categories && result.categories.length > 0
+                        ? result.categories.join(", ")
+                        : result.category}
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-between text-body border-b border-glass pb-2">
@@ -316,12 +372,14 @@ export const TextDetection: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-body border-b border-glass pb-2">
-                    <span className="text-text-sub font-semibold">Emotion Signature:</span>
-                    <span className="text-text-main font-bold inline-flex items-center gap-1">
-                      <Smile className="w-4 h-4 text-accent" /> {result.emotion}
-                    </span>
-                  </div>
+                  {result.emotion && (
+                    <div className="flex items-center justify-between text-body border-b border-glass pb-2">
+                      <span className="text-text-sub font-semibold">Emotion Signature:</span>
+                      <span className="text-text-main font-bold inline-flex items-center gap-1">
+                        <Smile className="w-4 h-4 text-accent" /> {result.emotion}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Flagged words */}

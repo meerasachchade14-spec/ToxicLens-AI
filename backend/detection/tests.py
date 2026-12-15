@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from bson import ObjectId
 from django.test import Client, SimpleTestCase
+import torch
 
 from authentication.utils import create_jwt, hash_password
 
@@ -250,40 +251,18 @@ class DetectionPreprocessApiTests(SimpleTestCase):
             self.assertFalse(status_body["ocrEngineConfigured"])
 
 
-class _FakeTensor:
-    def __init__(self, data):
-        self._data = data
-
-    def to(self, _device):
-        return self
-
-    @property
-    def ndim(self):
-        return 2 if isinstance(self._data[0], list) else 1
-
-    @property
-    def shape(self):
-        return (len(self._data), len(self._data[0]))
-
-    def __getitem__(self, idx):
-        return _FakeTensor(self._data[idx])
-
-    def tolist(self):
-        return self._data
-
-
 class _FakeModel:
     def __init__(self, logits_row):
         self._logits_row = logits_row
 
     def __call__(self, **_kwargs):
-        return SimpleNamespace(logits=_FakeTensor([self._logits_row]))
+        return SimpleNamespace(logits=torch.tensor([self._logits_row], dtype=torch.float32))
 
 
 class _FakeTokenizer:
     def __call__(self, text, **_kwargs):
         self.last_text = text
-        return {"input_ids": _FakeTensor([[101, 102]])}
+        return {"input_ids": torch.tensor([[101, 102]], dtype=torch.long)}
 
 
 def _logit(prob: float) -> float:
@@ -371,7 +350,7 @@ class ToxicityInferenceUnitTests(SimpleTestCase):
             _logit(0.03),
         ]
         loaded = LoadedToxicityModel(
-            model_name="unitary/multilingual-toxic-xlm-roberta",
+            model_name="unitary/toxic-bert",
             tokenizer=fake_tokenizer,
             model=_FakeModel(logits),
             id2label={
@@ -398,7 +377,7 @@ class ToxicityInferenceUnitTests(SimpleTestCase):
         self.assertAlmostEqual(pred.toxicity_score, 91.0, places=1)
         self.assertAlmostEqual(pred.confidence, 91.0, places=1)
         self.assertEqual(pred.prepared.original_text, raw)
-        self.assertEqual(fake_tokenizer.last_text, "<user> you are an iiidiot!!")
+        self.assertEqual(fake_tokenizer.last_text, "<user> you are an iidiot!!")
 
     def test_empty_input_and_model_load_error_handling(self):
         with self.assertRaises(ValueError):
@@ -478,7 +457,7 @@ class AnalyzeApiTests(SimpleTestCase):
             _logit(0.01),
         ]
         loaded = LoadedToxicityModel(
-            model_name="unitary/multilingual-toxic-xlm-roberta",
+            model_name="unitary/toxic-bert",
             tokenizer=fake_tokenizer,
             model=_FakeModel(logits),
             id2label={

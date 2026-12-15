@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from django.conf import settings
 
-DEFAULT_TOXICITY_MODEL_NAME = "unitary/multilingual-toxic-xlm-roberta"
+DEFAULT_TOXICITY_MODEL_NAME = "unitary/toxic-bert"
 DEFAULT_MAX_SEQUENCE_LENGTH = 256
 DEFAULT_TOXICITY_THRESHOLD = 0.50
 DEFAULT_CATEGORY_THRESHOLD = 0.50
@@ -160,14 +160,34 @@ def load_toxicity_model(config: Optional[ModelConfig] = None) -> LoadedToxicityM
     device = _resolve_device(cfg.device, torch)
 
     try:
-        tokenizer = AutoTokenizer.from_pretrained(
-            cfg.model_name,
-            local_files_only=cfg.local_files_only,
-        )
-        model = AutoModelForSequenceClassification.from_pretrained(
-            cfg.model_name,
-            local_files_only=cfg.local_files_only,
-        )
+        if cfg.local_files_only:
+            tokenizer = AutoTokenizer.from_pretrained(
+                cfg.model_name,
+                local_files_only=True,
+            )
+            model = AutoModelForSequenceClassification.from_pretrained(
+                cfg.model_name,
+                local_files_only=True,
+            )
+        else:
+            try:
+                tokenizer = AutoTokenizer.from_pretrained(
+                    cfg.model_name,
+                    local_files_only=True,
+                )
+                model = AutoModelForSequenceClassification.from_pretrained(
+                    cfg.model_name,
+                    local_files_only=True,
+                )
+            except OSError:
+                tokenizer = AutoTokenizer.from_pretrained(
+                    cfg.model_name,
+                    local_files_only=False,
+                )
+                model = AutoModelForSequenceClassification.from_pretrained(
+                    cfg.model_name,
+                    local_files_only=False,
+                )
         model.to(device)
         model.eval()
     except Exception as exc:
