@@ -8,7 +8,7 @@ from unittest.mock import patch
 from bson import ObjectId
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 import torch
 
 from authentication.utils import create_jwt, hash_password
@@ -18,6 +18,7 @@ from .inference import (
     _compute_confidence_and_score,
     _derive_categories,
     _derive_severity,
+    classify_ocr_image_bytes,
     classify_text,
 )
 from .model_loader import (
@@ -501,6 +502,15 @@ class AnalyzeApiTests(SimpleTestCase):
         self.assertGreater(body["prediction"]["confidence"], 90.0)
 
 
+def _get_test_font(size: int = 28):
+    for font_name in ("arial.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"):
+        try:
+            return ImageFont.truetype(font_name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
+
 def _render_test_image_bytes(
     lines: list[str],
     *,
@@ -511,9 +521,10 @@ def _render_test_image_bytes(
     img = Image.new("RGB", (640, 200), color=bg_color)
     if lines:
         draw = ImageDraw.Draw(img)
+        font = _get_test_font(28)
         y = 40
         for line in lines:
-            draw.text((30, y), line, fill=text_color, font_size=26)
+            draw.text((30, y), line, fill=text_color, font=font)
             y += 50
     buf = io.BytesIO()
     img.save(buf, format=fmt)
@@ -601,7 +612,7 @@ class OcrServiceAndApiTests(SimpleTestCase):
 
     def test_ocr_api_endpoint_auth_validation_extraction_and_error_handling(self):
         png_bytes = _render_test_image_bytes(
-            ["Screenshot text check 123"],
+            ["You are a stupid idiot!"],
             fmt="PNG",
         )
         upload = SimpleUploadedFile(
@@ -611,6 +622,31 @@ class OcrServiceAndApiTests(SimpleTestCase):
         )
         unauth = self.client.post("/api/detection/ocr/", {"image": upload})
         self.assertEqual(unauth.status_code, 401)
+
+        fake_tokenizer = _FakeTokenizer()
+        toxic_logits = [
+            _logit(0.92),
+            _logit(0.18),
+            _logit(0.62),
+            _logit(0.03),
+            _logit(0.87),
+            _logit(0.02),
+        ]
+        loaded = LoadedToxicityModel(
+            model_name="unitary/toxic-bert",
+            tokenizer=fake_tokenizer,
+            model=_FakeModel(toxic_logits),
+            id2label={
+                0: "toxicity",
+                1: "severe_toxicity",
+                2: "obscene",
+                3: "threat",
+                4: "insult",
+                5: "identity_attack",
+            },
+            device="cpu",
+            max_length=256,
+        )
 
         with patch("authentication.views.get_users", return_value=self.fake_users):
             missing = self.client.post(
@@ -632,40 +668,70 @@ class OcrServiceAndApiTests(SimpleTestCase):
             )
             self.assertEqual(bad_resp.status_code, 400)
 
+            invalid_lang_upload = SimpleUploadedFile(
+                "screenshot.png",
+                png_bytes,
+                content_type="image/png",
+            )
+            bad_lang_resp = self.client.post(
+                "/api/detection/ocr/",
+                {"image": invalid_lang_upload, "language": "Spanish"},
+                HTTP_AUTHORIZATION=f"Bearer {self.token}",
+            )
+            self.assertEqual(bad_lang_resp.status_code, 400)
+
             ok_upload = SimpleUploadedFile(
                 "screenshot.png",
                 png_bytes,
                 content_type="image/png",
             )
-            ok_resp = self.client.post(
-                "/api/detection/ocr/",
-                {"image": ok_upload},
-                HTTP_AUTHORIZATION=f"Bearer {self.token}",
-            )
+            with patch("detection.inference.get_toxicity_model", return_value=loaded):
+                ok_resp = self.client.post(
+                    "/api/detection/ocr/",
+                    {"image": ok_upload},
+                    HTTP_AUTHORIZATION=f"Bearer {self.token}",
+                )
             self.assertEqual(ok_resp.status_code, 200)
             body = ok_resp.json()
             self.assertTrue(body["hasText"])
-            self.assertIn("Screenshot text check 123", body["extractedText"])
-            self.assertNotIn("prediction", body)
-            self.assertNotIn("isToxic", body)
+            self.assertEqual(body["sourceType"], "ocr")
+            self.assertIn("You are a stupid idiot!", body["extractedText"])
+            self.assertEqual(body["originalText"], body["extractedText"])
+            self.assertEqual(fake_tokenizer.last_text, "you are a stupid idiot!")
+            self.assertIsNotNone(body["prediction"])
+            self.assertTrue(body["prediction"]["isToxic"])
+            self.assertTrue(body["prediction"]["isBullying"])
+            self.assertEqual(body["prediction"]["category"], "Insult")
+            self.assertIn("Insult", body["prediction"]["categories"])
+            self.assertIn("Profanity", body["prediction"]["categories"])
+            self.assertEqual(body["prediction"]["severity"], "High")
+            self.assertAlmostEqual(body["prediction"]["toxicityScore"], 92.0, places=1)
+            self.assertAlmostEqual(body["prediction"]["confidence"], 92.0, places=1)
+            self.assertTrue(body["pipelineStatus"]["ocrEngineConfigured"])
+            self.assertTrue(body["pipelineStatus"]["modelConfigured"])
 
             blank_upload = SimpleUploadedFile(
                 "blank.png",
                 _render_test_image_bytes([], fmt="PNG", bg_color=(255, 255, 255)),
                 content_type="image/png",
             )
-            blank_resp = self.client.post(
-                "/api/detection/ocr/",
-                {"image": blank_upload},
-                HTTP_AUTHORIZATION=f"Bearer {self.token}",
-            )
+            with patch(
+                "detection.inference.get_toxicity_model",
+                side_effect=AssertionError("Model should not be called on empty OCR output"),
+            ):
+                blank_resp = self.client.post(
+                    "/api/detection/ocr/",
+                    {"image": blank_upload},
+                    HTTP_AUTHORIZATION=f"Bearer {self.token}",
+                )
             self.assertEqual(blank_resp.status_code, 200)
             blank_body = blank_resp.json()
             self.assertFalse(blank_body["hasText"])
             self.assertEqual(blank_body["extractedText"], "")
+            self.assertIsNone(blank_body["prediction"])
 
             with patch(
-                "detection.views.extract_text_from_image_bytes",
+                "detection.inference.extract_text_from_image_bytes",
                 side_effect=OcrEngineError("OCR runtime unavailable"),
             ):
                 err_upload = SimpleUploadedFile(
@@ -679,3 +745,89 @@ class OcrServiceAndApiTests(SimpleTestCase):
                     HTTP_AUTHORIZATION=f"Bearer {self.token}",
                 )
             self.assertEqual(err_resp.status_code, 503)
+
+            with patch(
+                "detection.inference.get_toxicity_model",
+                side_effect=ModelLoadError("Model weights unavailable"),
+            ):
+                ml_err_upload = SimpleUploadedFile(
+                    "screenshot.png",
+                    png_bytes,
+                    content_type="image/png",
+                )
+                ml_err_resp = self.client.post(
+                    "/api/detection/ocr/",
+                    {"image": ml_err_upload},
+                    HTTP_AUTHORIZATION=f"Bearer {self.token}",
+                )
+            self.assertEqual(ml_err_resp.status_code, 503)
+
+            with patch(
+                "detection.inference.classify_prepared_input",
+                side_effect=InferenceError("Runtime inference error"),
+            ):
+                inf_err_upload = SimpleUploadedFile(
+                    "screenshot.png",
+                    png_bytes,
+                    content_type="image/png",
+                )
+                inf_err_resp = self.client.post(
+                    "/api/detection/ocr/",
+                    {"image": inf_err_upload},
+                    HTTP_AUTHORIZATION=f"Bearer {self.token}",
+                )
+            self.assertEqual(inf_err_resp.status_code, 500)
+
+    def test_classify_ocr_image_bytes_handles_nontoxic_and_empty_images(self):
+        fake_tokenizer = _FakeTokenizer()
+        safe_logits = [
+            _logit(0.03),
+            _logit(0.01),
+            _logit(0.01),
+            _logit(0.01),
+            _logit(0.02),
+            _logit(0.01),
+        ]
+        loaded = LoadedToxicityModel(
+            model_name="unitary/toxic-bert",
+            tokenizer=fake_tokenizer,
+            model=_FakeModel(safe_logits),
+            id2label={
+                0: "toxicity",
+                1: "severe_toxicity",
+                2: "obscene",
+                3: "threat",
+                4: "insult",
+                5: "identity_attack",
+            },
+            device="cpu",
+            max_length=256,
+        )
+
+        safe_png = _render_test_image_bytes(
+            ["Great presentation on safety!"],
+            fmt="PNG",
+        )
+        with patch("detection.inference.get_toxicity_model", return_value=loaded):
+            safe_res = classify_ocr_image_bytes(
+                safe_png,
+                filename="safe.png",
+                content_type="image/png",
+                language="Auto",
+            )
+        self.assertTrue(safe_res.extraction.has_text)
+        self.assertIsNotNone(safe_res.prediction)
+        assert safe_res.prediction is not None
+        self.assertFalse(safe_res.prediction.is_toxic)
+        self.assertEqual(safe_res.prediction.primary_category, "Non-Toxic")
+        self.assertEqual(safe_res.prediction.severity, "Low")
+        self.assertEqual(safe_res.prediction.prepared.source_type, "ocr")
+
+        blank_png = _render_test_image_bytes([], fmt="PNG", bg_color=(255, 255, 255))
+        empty_res = classify_ocr_image_bytes(
+            blank_png,
+            filename="blank.png",
+            content_type="image/png",
+        )
+        self.assertFalse(empty_res.extraction.has_text)
+        self.assertIsNone(empty_res.prediction)

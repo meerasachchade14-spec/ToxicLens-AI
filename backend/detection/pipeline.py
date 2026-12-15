@@ -55,7 +55,7 @@ class PreparedDetectionInput:
             "pipelineStatus": {
                 "preprocessingReady": True,
                 "modelConfigured": False,
-                "ocrEngineConfigured": False,
+                "ocrEngineConfigured": True,
             },
         }
         if self.source_type == "ocr":

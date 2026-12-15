@@ -9,15 +9,20 @@ import {
   Trash2,
   Eye,
   AlertCircle,
+  AlertTriangle,
   FileImage,
   RefreshCw,
   Copy,
   CheckCircle,
+  Brain,
+  Activity,
+  Sparkles,
 } from "lucide-react";
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/jpg"];
 const ALLOWED_EXTENSIONS = [".png", ".jpg", ".jpeg"];
+type OcrLanguageOption = "Auto" | "English" | "Hindi" | "Hinglish";
 
 export const OcrDetection: React.FC = () => {
   const { extractOcrText, showToast } = useApp();
@@ -26,6 +31,7 @@ export const OcrDetection: React.FC = () => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [imageName, setImageName] = useState("");
+  const [selectedLang, setSelectedLang] = useState<OcrLanguageOption>("Auto");
   const [isDragging, setIsDragging] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const [ocrResult, setOcrResult] = useState<OcrExtractionResult | null>(null);
@@ -101,14 +107,15 @@ export const OcrDetection: React.FC = () => {
 
     setIsExtracting(true);
     setOcrError(null);
+    setOcrResult(null);
 
     try {
-      const result = await extractOcrText(selectedFile);
+      const result = await extractOcrText(selectedFile, selectedLang);
       if (result) {
         setOcrResult(result);
       } else {
         setOcrError(
-          "Unable to extract text from this image. Please try another screenshot."
+          "Unable to extract text and classify this image. Please try another screenshot."
         );
       }
     } finally {
@@ -135,7 +142,7 @@ export const OcrDetection: React.FC = () => {
 
         <p className="text-body text-text-sub mt-1">
           Upload screenshots from Discord, Twitter, Instagram, or other
-          platforms to extract readable text.
+          platforms to extract readable text and detect cyberbullying or toxicity.
         </p>
       </div>
 
@@ -146,14 +153,43 @@ export const OcrDetection: React.FC = () => {
 
           <GlassCard className="p-6 flex flex-col gap-5">
 
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="heading-card font-bold text-text-main">
                 Upload Screenshot
               </h2>
 
-              <span className="text-label text-text-sub font-semibold">
-                MAX 5 MB
+              <div className="flex items-center gap-2">
+                <span className="text-label text-text-sub font-semibold">
+                  MAX 5 MB
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-label text-text-sub font-semibold uppercase tracking-wider">
+                Language Filter
               </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(["Auto", "English", "Hindi", "Hinglish"] as const).map(
+                  (lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setSelectedLang(lang)}
+                      className={`
+                        px-2.5 py-1 rounded-lg text-label font-bold border transition-all cursor-pointer
+                        ${
+                          selectedLang === lang
+                            ? "bg-primary/10 border-primary/25 text-primary"
+                            : "border-glass text-text-sub hover:text-text-main hover:bg-slate-900/10"
+                        }
+                      `}
+                    >
+                      {lang}
+                    </button>
+                  )
+                )}
+              </div>
             </div>
 
             <input
@@ -292,7 +328,7 @@ export const OcrDetection: React.FC = () => {
           </GlassCard>
         </div>
 
-        {/* RIGHT SIDE: OCR EXTRACTION */}
+        {/* RIGHT SIDE: OCR EXTRACTION & TOXICITY RESULT */}
         <div className="lg:col-span-6">
 
           {isExtracting ? (
@@ -303,64 +339,190 @@ export const OcrDetection: React.FC = () => {
 
               <div className="flex flex-col gap-2">
                 <h2 className="heading-card font-bold text-text-main">
-                  Extracting Readable Text...
+                  Extracting & Analyzing Text...
                 </h2>
                 <p className="text-body text-text-sub max-w-sm leading-relaxed">
-                  Running OCR on your uploaded screenshot. Please wait.
+                  Running OCR extraction, NLP preprocessing, and ToxicLens AI toxicity classification on your screenshot.
                 </p>
               </div>
             </GlassCard>
           ) : ocrResult ? (
-            ocrResult.hasText ? (
-              <GlassCard className="p-6 min-h-[330px] flex flex-col gap-5 text-left">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle className="w-5 h-5 text-success" />
-                    <h2 className="heading-card font-bold text-text-main">
-                      Extracted Text
-                    </h2>
+            ocrResult.hasText && ocrResult.prediction ? (
+              <div className="flex flex-col gap-6">
+                {/* Toxicity Classification Result Card */}
+                <GlassCard
+                  glow
+                  glowColor={ocrResult.prediction.isToxic ? "danger" : "success"}
+                  className="p-6 flex flex-col gap-5 text-left animate-[scaleIn_0.3s_cubic-bezier(0.16,1,0.3,1)]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="heading-card font-bold text-text-main">
+                      Classification Outcome
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {ocrResult.prediction.isToxic ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-danger/20 bg-danger/10 text-sm font-bold text-danger">
+                          <AlertTriangle className="w-4 h-4" /> Cyberbullying
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-success/20 bg-success/10 text-sm font-bold text-success">
+                          <CheckCircle className="w-4 h-4" /> Safe Content
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {ocrResult.ocrConfidence !== null && (
-                      <span className="px-3 py-1 rounded-full border border-primary/25 bg-primary/10 text-label font-bold text-primary font-mono">
-                        {ocrResult.ocrConfidence}% OCR Confidence
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="p-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
+                      <span className="text-label text-text-sub font-bold block uppercase tracking-wider">
+                        Toxicity Score
                       </span>
+                      <span className="text-3xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
+                        {ocrResult.prediction.toxicityScore}%
+                        <Activity className="w-5 h-5 text-danger mb-1" />
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl border border-glass bg-slate-900/20 light:bg-slate-50/20">
+                      <span className="text-label text-text-sub font-bold block uppercase tracking-wider">
+                        Confidence Level
+                      </span>
+                      <span className="text-3xl font-black text-text-main font-mono inline-flex items-end gap-1 mt-1">
+                        {ocrResult.prediction.confidence}%
+                        <CheckCircle className="w-5 h-5 text-success mb-1" />
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-3.5 py-1">
+                    <div className="flex items-start justify-between gap-4 text-body border-b border-glass pb-2">
+                      <span className="text-text-sub font-semibold shrink-0">
+                        Detected Categories:
+                      </span>
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {ocrResult.prediction.categories &&
+                        ocrResult.prediction.categories.length > 0 ? (
+                          ocrResult.prediction.categories.map((cat) => (
+                            <span
+                              key={cat}
+                              className="px-2.5 py-0.5 rounded-md border border-danger/25 bg-danger/10 text-label font-bold text-danger"
+                            >
+                              {cat}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-text-main font-bold">
+                            {ocrResult.prediction.category}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-body border-b border-glass pb-2">
+                      <span className="text-text-sub font-semibold">
+                        Severity Rating:
+                      </span>
+                      <span
+                        className={`font-bold px-2.5 py-0.5 rounded-md text-label uppercase
+                          ${
+                            ocrResult.prediction.severity === "Extreme"
+                              ? "bg-danger text-white"
+                              : ""
+                          }
+                          ${
+                            ocrResult.prediction.severity === "High"
+                              ? "bg-danger/20 text-danger border border-danger/10"
+                              : ""
+                          }
+                          ${
+                            ocrResult.prediction.severity === "Medium"
+                              ? "bg-warning/20 text-warning border border-warning/10"
+                              : ""
+                          }
+                          ${
+                            ocrResult.prediction.severity === "Low"
+                              ? "bg-success/20 text-success border border-success/10"
+                              : ""
+                          }
+                        `}
+                      >
+                        {ocrResult.prediction.severity}
+                      </span>
+                    </div>
+
+                    {ocrResult.language && (
+                      <div className="flex items-center justify-between text-body border-b border-glass pb-2">
+                        <span className="text-text-sub font-semibold">
+                          Language Pipeline:
+                        </span>
+                        <span className="text-text-main font-bold">
+                          {ocrResult.language}
+                        </span>
+                      </div>
                     )}
+                  </div>
+
+                  {ocrResult.prediction.explanation && (
+                    <div className="p-3.5 rounded-xl border border-glass bg-slate-900/35 light:bg-slate-50/35 text-body leading-relaxed text-text-sub">
+                      <span className="font-bold text-text-main flex items-center gap-1.5 mb-1">
+                        <Brain className="w-4 h-4 text-primary" /> Explainable AI Decision Logic
+                      </span>
+                      {ocrResult.prediction.explanation}
+                    </div>
+                  )}
+                </GlassCard>
+
+                {/* Extracted OCR Text Card */}
+                <GlassCard className="p-6 flex flex-col gap-4 text-left">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Scan className="w-5 h-5 text-primary" />
+                      <h2 className="heading-card font-bold text-text-main">
+                        Extracted OCR Text
+                      </h2>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {ocrResult.ocrConfidence !== null && (
+                        <span className="px-3 py-1 rounded-full border border-primary/25 bg-primary/10 text-label font-bold text-primary font-mono">
+                          {ocrResult.ocrConfidence}% OCR Confidence
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleCopyText}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-glass bg-surface-glass text-label font-bold text-text-main hover:border-primary/40 transition-colors cursor-pointer"
+                        title="Copy extracted text"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/40 max-h-[220px] overflow-y-auto">
+                    <pre className="text-body font-mono text-text-main whitespace-pre-wrap break-words select-all leading-relaxed">
+                      {ocrResult.extractedText}
+                    </pre>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass pt-4">
+                    <span className="text-label text-text-sub font-mono">
+                      {ocrResult.lineCount} line{ocrResult.lineCount === 1 ? "" : "s"} · {ocrResult.imageFormat} · {ocrResult.width}×{ocrResult.height}
+                    </span>
+
                     <button
                       type="button"
-                      onClick={handleCopyText}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-glass bg-surface-glass text-label font-bold text-text-main hover:border-primary/40 transition-colors cursor-pointer"
-                      title="Copy extracted text"
+                      onClick={handleExtractText}
+                      disabled={isExtracting}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 transition-all cursor-pointer"
                     >
-                      <Copy className="w-3.5 h-3.5" />
-                      Copy
+                      <RefreshCw className="w-4 h-4 text-primary" />
+                      Re-analyze Screenshot
                     </button>
                   </div>
-                </div>
-
-                <div className="p-4 rounded-xl border border-glass bg-slate-900/30 light:bg-slate-50/40 max-h-[260px] overflow-y-auto">
-                  <pre className="text-body font-mono text-text-main whitespace-pre-wrap break-words select-all leading-relaxed">
-                    {ocrResult.extractedText}
-                  </pre>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass pt-4">
-                  <span className="text-label text-text-sub font-mono">
-                    {ocrResult.lineCount} line{ocrResult.lineCount === 1 ? "" : "s"} · {ocrResult.imageFormat} · {ocrResult.width}×{ocrResult.height}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={handleExtractText}
-                    disabled={isExtracting}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-glass bg-surface-glass text-nav font-bold text-text-main hover:border-primary/40 transition-all cursor-pointer"
-                  >
-                    <Scan className="w-4 h-4 text-primary" />
-                    Re-extract Text
-                  </button>
-                </div>
-              </GlassCard>
+                </GlassCard>
+              </div>
             ) : (
               <GlassCard className="p-8 min-h-[330px] flex flex-col items-center justify-center text-center gap-5">
                 <div className="w-20 h-20 rounded-2xl border border-dashed border-warning/40 bg-warning/10 flex items-center justify-center">
@@ -372,7 +534,7 @@ export const OcrDetection: React.FC = () => {
                     No Readable Text Found
                   </h2>
                   <p className="text-body text-text-sub max-w-sm leading-relaxed">
-                    No readable text could be detected in this image. Try uploading a clearer or higher-contrast screenshot.
+                    No readable text could be detected in this image, so toxicity classification was skipped. Try uploading a clearer or higher-contrast screenshot.
                   </p>
                 </div>
 
@@ -406,8 +568,8 @@ export const OcrDetection: React.FC = () => {
 
                 <p className="text-body text-text-sub max-w-sm leading-relaxed">
                   {selectedImage
-                    ? "Your screenshot has been uploaded and is ready for OCR text extraction."
-                    : "Upload a screenshot to get started. Your extracted text will appear here once processed."}
+                    ? "Your screenshot has been uploaded and is ready for OCR extraction and toxicity analysis."
+                    : "Upload a screenshot to get started. Extracted text and real toxicity results will appear here once processed."}
                 </p>
               </div>
 
@@ -433,8 +595,8 @@ export const OcrDetection: React.FC = () => {
                     disabled={isExtracting}
                     className="flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-nav font-bold shadow-lg shadow-primary/20 hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
                   >
-                    <Scan className="w-4 h-4" />
-                    Extract Text
+                    <Sparkles className="w-4 h-4" />
+                    Extract & Analyze
                   </button>
                 </>
               )}
@@ -447,7 +609,7 @@ export const OcrDetection: React.FC = () => {
 
               {!selectedImage && (
                 <span className="text-label text-text-sub">
-                  Extracted OCR text will appear here.
+                  Extracted OCR text and toxicity prediction will appear here.
                 </span>
               )}
 

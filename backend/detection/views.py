@@ -7,14 +7,13 @@ from authentication.views import (
     response,
 )
 
-from .inference import InferenceError, classify_text
+from .inference import InferenceError, classify_ocr_image_bytes, classify_text
 from .model_loader import ModelLoadError, get_model_status
 from .ocr_service import (
     MAX_OCR_IMAGE_BYTES,
     OcrEngineError,
     OcrFileTooLargeError,
     OcrValidationError,
-    extract_text_from_image_bytes,
     get_ocr_status,
 )
 from .pipeline import prepare_detection_input
@@ -57,7 +56,7 @@ def preprocess_view(request):
     payload["pipelineStatus"] = {
         "preprocessingReady": True,
         "modelConfigured": True,
-        "ocrEngineConfigured": False,
+        "ocrEngineConfigured": True,
     }
     return response(
         "Text preprocessed successfully",
@@ -111,7 +110,7 @@ def analyze_view(request):
 
 @csrf_exempt
 def ocr_extract_view(request):
-    """Validate uploaded screenshot and extract readable text via OCR (no classification)."""
+    """Validate uploaded screenshot, extract OCR text, and run toxicity classification."""
     method_error = require_post(request)
     if method_error:
         return method_error
@@ -132,29 +131,37 @@ def ocr_extract_view(request):
         return response(f"Image size must be less than {max_mb}MB.", 413)
 
     image_bytes = uploaded_file.read()
+    requested_language = request.POST.get("language")
 
     try:
-        extraction = extract_text_from_image_bytes(
+        ocr_result = classify_ocr_image_bytes(
             image_bytes,
             filename=getattr(uploaded_file, "name", "") or "screenshot",
             content_type=getattr(uploaded_file, "content_type", "") or "",
+            language=requested_language,
         )
+    except ValueError as exc:
+        return response(str(exc), 400)
     except OcrFileTooLargeError as exc:
         return response(str(exc), 413)
     except OcrValidationError as exc:
         return response(str(exc), 400)
     except OcrEngineError as exc:
         return response(str(exc), 503)
+    except ModelLoadError as exc:
+        return response(str(exc), 503)
+    except InferenceError as exc:
+        return response(str(exc), 500)
 
     msg = (
-        "Text extracted successfully"
-        if extraction.has_text
+        "Screenshot analyzed successfully"
+        if ocr_result.extraction.has_text
         else "No readable text found in the uploaded image."
     )
     return response(
         msg,
         200,
-        **extraction.to_api_payload(),
+        **ocr_result.to_api_payload(),
     )
 
 

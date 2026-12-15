@@ -14,7 +14,13 @@ from .model_loader import (
     get_default_model_config,
     get_toxicity_model,
 )
-from .pipeline import PreparedDetectionInput, prepare_detection_input
+from .ocr_service import OcrExtractionResult, extract_text_from_image_bytes
+from .pipeline import (
+    PreparedDetectionInput,
+    normalize_requested_language,
+    prepare_detection_input,
+    prepare_ocr_detection_input,
+)
 
 SEVERITY_LEVELS = ("Low", "Medium", "High", "Extreme")
 
@@ -82,7 +88,7 @@ class ToxicityPrediction:
         base["pipelineStatus"] = {
             "preprocessingReady": True,
             "modelConfigured": True,
-            "ocrEngineConfigured": False,
+            "ocrEngineConfigured": True,
         }
         base["prediction"] = {
             "isToxic": self.is_toxic,
@@ -402,3 +408,77 @@ def classify_text(
         ocr_confidence=ocr_confidence,
     )
     return classify_prepared_input(prepared, config=config)
+
+
+@dataclass(frozen=True)
+class OcrToxicityResult:
+    """Combined OCR text extraction and ML toxicity classification output."""
+
+    extraction: OcrExtractionResult
+    prediction: Optional[ToxicityPrediction]
+
+    def to_api_payload(self) -> dict[str, object]:
+        payload = self.extraction.to_api_payload()
+        if self.prediction is not None:
+            pred_payload = self.prediction.to_api_payload()
+            payload.update(pred_payload)
+        else:
+            payload.update({
+                "sourceType": "ocr",
+                "originalText": "",
+                "cleanedText": "",
+                "tokens": [],
+                "language": None,
+                "detectedLanguageHint": None,
+                "extractedFeatures": {
+                    "urls": [],
+                    "mentions": [],
+                    "hashtags": [],
+                    "emojis": [],
+                },
+                "metadata": {},
+                "ocrImageName": self.extraction.image_name,
+                "ocrConfidence": self.extraction.ocr_confidence,
+                "pipelineStatus": {
+                    "preprocessingReady": True,
+                    "modelConfigured": True,
+                    "ocrEngineConfigured": True,
+                },
+                "prediction": None,
+            })
+        return payload
+
+
+def classify_ocr_image_bytes(
+    image_bytes: bytes,
+    *,
+    filename: str = "",
+    content_type: str = "",
+    language: Optional[str] = None,
+    config: Optional[ModelConfig] = None,
+) -> OcrToxicityResult:
+    """Validate an uploaded image, extract OCR text, and classify toxicity."""
+    raw_lang = (
+        None
+        if isinstance(language, str) and language.strip().lower() == "auto"
+        else language
+    )
+    requested_lang = normalize_requested_language(raw_lang)
+
+    extraction = extract_text_from_image_bytes(
+        image_bytes,
+        filename=filename,
+        content_type=content_type,
+    )
+
+    if not extraction.has_text or not extraction.extracted_text.strip():
+        return OcrToxicityResult(extraction=extraction, prediction=None)
+
+    prepared = prepare_ocr_detection_input(
+        extraction.extracted_text,
+        image_name=extraction.image_name,
+        ocr_confidence=extraction.ocr_confidence,
+        language=requested_lang,
+    )
+    prediction = classify_prepared_input(prepared, config=config)
+    return OcrToxicityResult(extraction=extraction, prediction=prediction)

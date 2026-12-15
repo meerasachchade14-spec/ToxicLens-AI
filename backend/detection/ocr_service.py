@@ -195,11 +195,45 @@ def validate_and_load_image(
         ) from exc
 
 
+def _extract_box_bounds(raw_box: Any) -> Optional[tuple[float, float, float, float]]:
+    if not isinstance(raw_box, (list, tuple)) or len(raw_box) < 4:
+        return None
+    xs: list[float] = []
+    ys: list[float] = []
+    for point in raw_box:
+        if not isinstance(point, (list, tuple)) or len(point) < 2:
+            return None
+        try:
+            xs.append(float(point[0]))
+            ys.append(float(point[1]))
+        except (TypeError, ValueError):
+            return None
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _boxes_share_visual_line(
+    line_y_min: float,
+    line_y_max: float,
+    box_y_min: float,
+    box_y_max: float,
+) -> bool:
+    line_height = max(1.0, line_y_max - line_y_min)
+    box_height = max(1.0, box_y_max - box_y_min)
+    overlap = min(line_y_max, box_y_max) - max(line_y_min, box_y_min)
+    if overlap >= 0.45 * min(line_height, box_height):
+        return True
+    line_center = (line_y_min + line_y_max) / 2.0
+    box_center = (box_y_min + box_y_max) / 2.0
+    return abs(line_center - box_center) <= 0.45 * min(line_height, box_height)
+
+
 def _parse_ocr_results(raw_results: Any) -> list[OcrLine]:
     if not raw_results:
         return []
 
-    parsed: list[OcrLine] = []
+    boxed_segments: list[tuple[tuple[float, float, float, float], str, float]] = []
+    unboxed_lines: list[OcrLine] = []
+
     for item in raw_results:
         if not isinstance(item, (list, tuple)) or len(item) < 3:
             continue
@@ -211,7 +245,44 @@ def _parse_ocr_results(raw_results: Any) -> list[OcrLine]:
         except (TypeError, ValueError):
             conf_float = 0.0
         clamped_pct = round(max(0.0, min(1.0, conf_float)) * 100.0, 2)
-        parsed.append(OcrLine(text=raw_text, confidence=clamped_pct))
+
+        bounds = _extract_box_bounds(item[0])
+        if bounds is None:
+            unboxed_lines.append(OcrLine(text=raw_text, confidence=clamped_pct))
+        else:
+            boxed_segments.append((bounds, raw_text, clamped_pct))
+
+    if not boxed_segments:
+        return unboxed_lines
+
+    # Sort top-to-bottom then left-to-right before grouping boxes on the same line.
+    boxed_segments.sort(key=lambda seg: ((seg[0][1] + seg[0][3]) / 2.0, seg[0][0]))
+
+    grouped_lines: list[list[tuple[tuple[float, float, float, float], str, float]]] = []
+    line_y_ranges: list[tuple[float, float]] = []
+
+    for seg in boxed_segments:
+        (_, y_min, _, y_max), _, _ = seg
+        placed = False
+        for idx, (cur_y_min, cur_y_max) in enumerate(line_y_ranges):
+            if _boxes_share_visual_line(cur_y_min, cur_y_max, y_min, y_max):
+                grouped_lines[idx].append(seg)
+                line_y_ranges[idx] = (min(cur_y_min, y_min), max(cur_y_max, y_max))
+                placed = True
+                break
+        if not placed:
+            grouped_lines.append([seg])
+            line_y_ranges.append((y_min, y_max))
+
+    parsed: list[OcrLine] = []
+    for group in grouped_lines:
+        group.sort(key=lambda seg: seg[0][0])
+        line_text = " ".join(seg[1] for seg in group).strip()
+        avg_conf = round(sum(seg[2] for seg in group) / len(group), 2)
+        if line_text:
+            parsed.append(OcrLine(text=line_text, confidence=avg_conf))
+
+    parsed.extend(unboxed_lines)
     return parsed
 
 

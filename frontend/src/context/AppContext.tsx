@@ -45,6 +45,19 @@ export interface ScanRecord {
   ocrConfidence?: number;
 }
 
+export interface ToxicityPredictionPayload {
+  isToxic: boolean;
+  isBullying: boolean;
+  toxicityScore: number;
+  confidence: number;
+  severity: ScanRecord["severity"];
+  category: string;
+  categories: string[];
+  labelScores?: Record<string, number>;
+  explanation: string;
+  modelName?: string;
+}
+
 export interface OcrExtractionResult {
   imageName: string;
   imageFormat: string;
@@ -53,10 +66,15 @@ export interface OcrExtractionResult {
   fileSizeBytes: number;
   hasText: boolean;
   extractedText: string;
+  cleanedText?: string;
   lines: { text: string; confidence: number }[];
   lineCount: number;
   ocrConfidence: number | null;
   ocrEngine: string;
+  language?: "English" | "Hindi" | "Hinglish" | null;
+  detectedLanguageHint?: string | null;
+  prediction?: ToxicityPredictionPayload | null;
+  scanRecord?: ScanRecord | null;
   message: string;
 }
 
@@ -147,7 +165,10 @@ interface AppContextType {
     text: string,
     language: "English" | "Hindi" | "Hinglish"
   ) => Promise<ScanRecord | null>;
-  extractOcrText: (file: File) => Promise<OcrExtractionResult | null>;
+  extractOcrText: (
+    file: File,
+    language?: "Auto" | "English" | "Hindi" | "Hinglish"
+  ) => Promise<OcrExtractionResult | null>;
   deleteHistoryRecord: (id: string) => void;
   clearHistory: () => void;
   markNotificationRead: (id: string) => void;
@@ -1407,6 +1428,103 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const resolveLanguage = (
+    rawLanguage: unknown,
+    fallback: "English" | "Hindi" | "Hinglish" = "English"
+  ): "English" | "Hindi" | "Hinglish" => {
+    if (
+      rawLanguage === "English" ||
+      rawLanguage === "Hindi" ||
+      rawLanguage === "Hinglish"
+    ) {
+      return rawLanguage;
+    }
+    return fallback;
+  };
+
+  const buildPredictionAndScanRecord = (params: {
+    type: "text" | "ocr";
+    fallbackText: string;
+    fallbackLanguage: "English" | "Hindi" | "Hinglish";
+    data: Record<string, unknown>;
+    rawPred: Record<string, unknown>;
+    ocrImageName?: string;
+    ocrConfidence?: number | null;
+  }): { prediction: ToxicityPredictionPayload; scanRecord: ScanRecord } => {
+    const pred = params.rawPred as Partial<ToxicityPredictionPayload>;
+    const isToxic = Boolean(pred.isToxic ?? pred.isBullying);
+    const validSeverities: ScanRecord["severity"][] = [
+      "Low",
+      "Medium",
+      "High",
+      "Extreme",
+    ];
+    const severity: ScanRecord["severity"] =
+      pred.severity && validSeverities.includes(pred.severity)
+        ? pred.severity
+        : "Low";
+
+    const confidence = Number((Number(pred.confidence) || 0).toFixed(1));
+    const toxicityScore = Number((Number(pred.toxicityScore) || 0).toFixed(1));
+    const category = pred.category || (isToxic ? "Harassment" : "Non-Toxic");
+    const categories = Array.isArray(pred.categories) ? pred.categories : [];
+    const labelScores =
+      pred.labelScores && typeof pred.labelScores === "object"
+        ? pred.labelScores
+        : undefined;
+    const explanation = pred.explanation || "";
+    const resolvedLanguage = resolveLanguage(
+      params.data.language,
+      params.fallbackLanguage
+    );
+
+    const prediction: ToxicityPredictionPayload = {
+      isToxic,
+      isBullying: isToxic,
+      toxicityScore,
+      confidence,
+      severity,
+      category,
+      categories,
+      labelScores,
+      explanation,
+      modelName: pred.modelName,
+    };
+
+    const scanRecord: ScanRecord = {
+      id: `SCN-${Date.now().toString(36).toUpperCase()}`,
+      timestamp: new Date().toISOString().replace("T", " ").substring(0, 16),
+      content:
+        typeof params.data.originalText === "string"
+          ? params.data.originalText
+          : params.fallbackText,
+      type: params.type,
+      isBullying: isToxic,
+      confidence,
+      toxicityScore,
+      severity,
+      category,
+      categories,
+      labelScores,
+      modelName: pred.modelName,
+      language: resolvedLanguage,
+      flaggedWords: [],
+      explanation,
+      safeRewrite: "",
+      ...(params.type === "ocr"
+        ? {
+            ocrImageName: params.ocrImageName,
+            ocrConfidence:
+              typeof params.ocrConfidence === "number"
+                ? params.ocrConfidence
+                : undefined,
+          }
+        : {}),
+    };
+
+    return { prediction, scanRecord };
+  };
+
   // Real backend NLP preprocessing + AI/ML toxicity classification
   const analyzeText = async (
     text: string,
@@ -1461,60 +1579,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return null;
       }
 
-      const pred = data.prediction as {
-        isToxic?: boolean;
-        isBullying?: boolean;
-        toxicityScore?: number;
-        confidence?: number;
-        severity?: ScanRecord["severity"];
-        category?: string;
-        categories?: string[];
-        labelScores?: Record<string, number>;
-        explanation?: string;
-        modelName?: string;
-      };
-
-      const isToxic = Boolean(pred.isToxic ?? pred.isBullying);
-      const validSeverities: ScanRecord["severity"][] = [
-        "Low",
-        "Medium",
-        "High",
-        "Extreme",
-      ];
-      const severity: ScanRecord["severity"] =
-        pred.severity && validSeverities.includes(pred.severity)
-          ? pred.severity
-          : "Low";
-
-      const resolvedLanguage =
-        data.language === "English" ||
-        data.language === "Hindi" ||
-        data.language === "Hinglish"
-          ? data.language
-          : language;
-
-      const newScan: ScanRecord = {
-        id: `SCN-${Date.now().toString(36).toUpperCase()}`,
-        timestamp: new Date().toISOString().replace("T", " ").substring(0, 16),
-        content:
-          typeof data.originalText === "string" ? data.originalText : text,
+      const { prediction, scanRecord: newScan } = buildPredictionAndScanRecord({
         type: "text",
-        isBullying: isToxic,
-        confidence: Number((Number(pred.confidence) || 0).toFixed(1)),
-        toxicityScore: Number((Number(pred.toxicityScore) || 0).toFixed(1)),
-        severity,
-        category: pred.category || (isToxic ? "Harassment" : "Non-Toxic"),
-        categories: Array.isArray(pred.categories) ? pred.categories : [],
-        labelScores:
-          pred.labelScores && typeof pred.labelScores === "object"
-            ? pred.labelScores
-            : undefined,
-        modelName: pred.modelName,
-        language: resolvedLanguage,
-        flaggedWords: [],
-        explanation: pred.explanation || "",
-        safeRewrite: "",
-      };
+        fallbackText: text,
+        fallbackLanguage: language,
+        data,
+        rawPred: data.prediction as Record<string, unknown>,
+      });
 
       setHistory((prev) => [newScan, ...prev]);
 
@@ -1524,7 +1595,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
       }
 
-      if (isToxic) {
+      if (prediction.isToxic) {
         showToast("Toxicity detected by ToxicLens AI.", "error");
         addAdminLog("Toxic Comment Detected");
       } else {
@@ -1539,15 +1610,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const extractOcrText = async (
-    file: File
+    file: File,
+    language: "Auto" | "English" | "Hindi" | "Hinglish" = "Auto"
   ): Promise<OcrExtractionResult | null> => {
     if (!authToken) {
-      showToast("Please log in again to extract text from images.", "error");
+      showToast("Please log in again to analyze screenshots.", "error");
       return null;
     }
 
     const formData = new FormData();
     formData.append("image", file);
+    if (language && language !== "Auto") {
+      formData.append("language", language);
+    }
 
     try {
       const res = await fetch(`${DETECTION_API_BASE_URL}/ocr/`, {
@@ -1577,15 +1652,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (!res.ok) {
         showToast(
-          (data.message as string) || "Unable to extract text from image.",
+          (data.message as string) || "Unable to extract and analyze screenshot.",
           "error"
         );
         return null;
       }
 
+      const imageName =
+        typeof data.imageName === "string" ? data.imageName : file.name;
+      const ocrConfidence =
+        typeof data.ocrConfidence === "number" ? data.ocrConfidence : null;
+      const hasText = Boolean(data.hasText);
+      const extractedText =
+        typeof data.extractedText === "string" ? data.extractedText : "";
+
+      let prediction: ToxicityPredictionPayload | null = null;
+      let scanRecord: ScanRecord | null = null;
+
+      if (hasText && extractedText.trim()) {
+        if (!data.prediction || typeof data.prediction !== "object") {
+          showToast(
+            (data.message as string) ||
+              "OCR succeeded, but toxicity prediction was unavailable.",
+            "error"
+          );
+          return null;
+        }
+
+        const built = buildPredictionAndScanRecord({
+          type: "ocr",
+          fallbackText: extractedText,
+          fallbackLanguage:
+            language !== "Auto" ? language : "English",
+          data,
+          rawPred: data.prediction as Record<string, unknown>,
+          ocrImageName: imageName,
+          ocrConfidence,
+        });
+        prediction = built.prediction;
+        scanRecord = built.scanRecord;
+
+        setHistory((prev) => [scanRecord!, ...prev]);
+        if (user) {
+          setUser((prev) =>
+            prev ? { ...prev, scanCount: prev.scanCount + 1 } : null
+          );
+        }
+
+        if (prediction.isToxic) {
+          showToast("Toxicity detected in extracted screenshot text.", "error");
+          addAdminLog("Toxic OCR Content Detected");
+        } else {
+          showToast("Screenshot analyzed: Non-Toxic.", "success");
+        }
+      } else {
+        showToast("No readable text found in the uploaded image.", "info");
+      }
+
       const result: OcrExtractionResult = {
-        imageName:
-          typeof data.imageName === "string" ? data.imageName : file.name,
+        imageName,
         imageFormat:
           typeof data.imageFormat === "string" ? data.imageFormat : "",
         width: typeof data.width === "number" ? data.width : 0,
@@ -1594,28 +1719,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           typeof data.fileSizeBytes === "number"
             ? data.fileSizeBytes
             : file.size,
-        hasText: Boolean(data.hasText),
-        extractedText:
-          typeof data.extractedText === "string" ? data.extractedText : "",
+        hasText,
+        extractedText,
+        cleanedText:
+          typeof data.cleanedText === "string" ? data.cleanedText : undefined,
         lines: Array.isArray(data.lines)
           ? (data.lines as { text: string; confidence: number }[])
           : [],
         lineCount: typeof data.lineCount === "number" ? data.lineCount : 0,
-        ocrConfidence:
-          typeof data.ocrConfidence === "number" ? data.ocrConfidence : null,
+        ocrConfidence,
         ocrEngine: typeof data.ocrEngine === "string" ? data.ocrEngine : "",
+        language:
+          data.language === "English" ||
+          data.language === "Hindi" ||
+          data.language === "Hinglish"
+            ? data.language
+            : null,
+        detectedLanguageHint:
+          typeof data.detectedLanguageHint === "string"
+            ? data.detectedLanguageHint
+            : null,
+        prediction,
+        scanRecord,
         message: typeof data.message === "string" ? data.message : "",
       };
 
-      if (result.hasText) {
-        showToast("Text extracted from screenshot.", "success");
-      } else {
-        showToast("No readable text found in the uploaded image.", "info");
-      }
-
       return result;
     } catch {
-      showToast("Unable to connect to the OCR server.", "error");
+      showToast("Unable to connect to the OCR detection server.", "error");
       return null;
     }
   };
