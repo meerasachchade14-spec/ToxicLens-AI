@@ -29,6 +29,8 @@ export interface ScanRecord {
   content: string;
   type: "text" | "ocr";
   isBullying: boolean;
+  isSaved?: boolean;
+  savedAt?: string | null;
   confidence: number;
   toxicityScore: number;
   severity: "Low" | "Medium" | "High" | "Extreme";
@@ -250,6 +252,10 @@ interface AppContextType {
     type?: string;
   }) => Promise<HistoryPageData | null>;
   deleteHistoryRecord: (id: string) => Promise<boolean>;
+  toggleSaveHistoryRecord: (
+    id: string,
+    isSaved: boolean
+  ) => Promise<ScanRecord | null>;
   clearHistory: () => Promise<boolean>;
   fetchUserReports: () => Promise<UserReportsData | null>;
   updateReportSchedule: (params: {
@@ -261,6 +267,7 @@ interface AppContextType {
     reportType: "weekly" | "monthly",
     fallbackFilename?: string
   ) => Promise<boolean>;
+  downloadDetectionPdf: (recordId: string) => Promise<boolean>;
   markNotificationRead: (id: string) => void;
   addAdminLog: (action: string) => void;
   fetchAdminDashboard: () => Promise<AdminDashboardData | null>;
@@ -1357,9 +1364,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const downloadReportPdf = async (
-    reportType: "weekly" | "monthly",
-    fallbackFilename?: string
+  const downloadPdfFromUrl = async (
+    url: string,
+    fallbackFilename: string
   ): Promise<boolean> => {
     if (!authToken) {
       showToast("Please log in again to download reports.", "error");
@@ -1367,17 +1374,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     try {
-      const res = await fetch(
-        `${DETECTION_API_BASE_URL}/reports/pdf/?type=${encodeURIComponent(
-          reportType
-        )}`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${authToken}`,
-          },
-        }
-      );
+      const res = await fetch(url, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
 
       if (res.status === 401) {
         localStorage.removeItem("authToken");
@@ -1403,25 +1405,106 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const blob = await res.blob();
       const disposition = res.headers.get("Content-Disposition") || "";
       const match = /filename="([^"]+)"/i.exec(disposition);
-      const filename =
-        match?.[1] ||
-        fallbackFilename ||
-        `toxiclens_${reportType}_report.pdf`;
+      const filename = match?.[1] || fallbackFilename;
 
-      const url = window.URL.createObjectURL(blob);
+      const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.href = url;
+      link.href = blobUrl;
       link.download = filename;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      window.URL.revokeObjectURL(blobUrl);
 
       showToast(`${filename} downloaded.`, "success");
       return true;
     } catch {
       showToast("Unable to download PDF report.", "error");
       return false;
+    }
+  };
+
+  const downloadReportPdf = async (
+    reportType: "weekly" | "monthly",
+    fallbackFilename?: string
+  ): Promise<boolean> => {
+    return downloadPdfFromUrl(
+      `${DETECTION_API_BASE_URL}/reports/pdf/?type=${encodeURIComponent(
+        reportType
+      )}`,
+      fallbackFilename || `toxiclens_${reportType}_report.pdf`
+    );
+  };
+
+  const downloadDetectionPdf = async (recordId: string): Promise<boolean> => {
+    if (!recordId.trim()) {
+      showToast("Detection record ID is missing.", "error");
+      return false;
+    }
+    return downloadPdfFromUrl(
+      `${DETECTION_API_BASE_URL}/reports/pdf/?recordId=${encodeURIComponent(
+        recordId
+      )}`,
+      `toxiclens_detection_${recordId}.pdf`
+    );
+  };
+
+  const toggleSaveHistoryRecord = async (
+    id: string,
+    isSaved: boolean
+  ): Promise<ScanRecord | null> => {
+    if (!authToken) {
+      showToast("Please log in again to save detections.", "error");
+      return null;
+    }
+
+    try {
+      const res = await fetch(`${DETECTION_API_BASE_URL}/history/${id}/`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ isSaved }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (res.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        setUser(null);
+        showToast("Session expired. Please log in again.", "error");
+        return null;
+      }
+
+      if (!res.ok || !data.record || typeof data.record !== "object") {
+        showToast(
+          (data.message as string) || "Unable to update bookmark status.",
+          "error"
+        );
+        return null;
+      }
+
+      const updated = data.record as ScanRecord;
+      setHistory((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      showToast(
+        (data.message as string) ||
+          (updated.isSaved
+            ? "Detection bookmarked in history."
+            : "Detection removed from bookmarks."),
+        updated.isSaved ? "success" : "info"
+      );
+      return updated;
+    } catch {
+      showToast("Unable to connect to detection server.", "error");
+      return null;
     }
   };
 
@@ -1915,6 +1998,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : params.fallbackText),
       type: params.type,
       isBullying: isToxic,
+      isSaved: Boolean(backendRecord?.isSaved),
+      savedAt: backendRecord?.savedAt ?? null,
       confidence,
       toxicityScore,
       severity,
@@ -2218,10 +2303,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         extractOcrText,
         fetchDetectionHistory,
         deleteHistoryRecord,
+        toggleSaveHistoryRecord,
         clearHistory,
         fetchUserReports,
         updateReportSchedule,
         downloadReportPdf,
+        downloadDetectionPdf,
         markNotificationRead,
         addAdminLog,
         fetchAdminDashboard,

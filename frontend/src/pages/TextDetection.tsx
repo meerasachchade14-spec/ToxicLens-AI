@@ -3,11 +3,29 @@ import { useApp, type ScanRecord } from "../context/AppContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
   MessageSquare, Sparkles, Mic, RefreshCw, Trash2, Copy, Download, Share2, Save,
-  AlertTriangle, CheckCircle, Brain, Smile, Activity
+  AlertTriangle, CheckCircle, Brain, Smile, Activity, BookmarkCheck, Info
 } from "lucide-react";
 
+const CATEGORY_REWRITE_GUIDANCE: Record<string, string> = {
+  Threat:
+    "Avoid threatening or intimidating language; state disagreements or boundaries calmly without implying harm.",
+  "Identity-Based Hate":
+    "Avoid targeting or generalizing individuals or groups based on identity; keep feedback focused on specific actions or ideas.",
+  Insult:
+    "Replace personal insults or name-calling with constructive, behavior-focused feedback.",
+  Profanity:
+    "Express frustration without abusive or profane language so your message remains respectful.",
+  Harassment:
+    "Focus on the specific topic or disagreement rather than attacking or demeaning the recipient.",
+};
+
 export const TextDetection: React.FC = () => {
-  const { analyzeText, showToast } = useApp();
+  const {
+    analyzeText,
+    toggleSaveHistoryRecord,
+    downloadDetectionPdf,
+    showToast,
+  } = useApp();
   const [inputText, setInputText] = useState("");
   const [selectedLang, setSelectedLang] = useState<"English" | "Hindi" | "Hinglish">(() => {
     const saved = localStorage.getItem("toxiclens_default_lang");
@@ -18,6 +36,9 @@ export const TextDetection: React.FC = () => {
   });
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDownloadingReport, setIsDownloadingReport] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
   const [result, setResult] = useState<ScanRecord | null>(null);
 
   const presets = [
@@ -150,17 +171,86 @@ export const TextDetection: React.FC = () => {
     }
   };
 
-  const handleDownload = () => {
-    showToast("Safety PDF Report download initialized.", "success");
+  const handleDownload = async () => {
+    if (!result || isDownloadingReport) return;
+    setIsDownloadingReport(true);
+    try {
+      await downloadDetectionPdf(result.id);
+    } finally {
+      setIsDownloadingReport(false);
+    }
   };
 
-  const handleShare = () => {
-    showToast("Incident report link generated and copied to clipboard.", "info");
+  const handleShare = async () => {
+    if (!result || isSharing) return;
+    setIsSharing(true);
+
+    const categoriesText =
+      result.categories && result.categories.length > 0
+        ? result.categories.join(", ")
+        : result.category;
+
+    // Share only sanitized analysis metrics without exposing private user info or public URLs.
+    const shareText = [
+      "ToxicLens AI Detection Summary",
+      `Outcome: ${result.isBullying ? "Cyberbullying / Toxic" : "Safe Content"}`,
+      `Category: ${categoriesText}`,
+      `Severity: ${result.severity}`,
+      `Toxicity Score: ${result.toxicityScore}% | Confidence: ${result.confidence}%`,
+      `Language: ${result.language}`,
+      result.explanation ? `Summary: ${result.explanation}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: "ToxicLens AI Detection Summary",
+            text: shareText,
+          });
+          showToast("Detection summary shared.", "success");
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") {
+            return;
+          }
+          // Fall back to clipboard if Web Share fails or is disallowed.
+        }
+      }
+
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(shareText);
+        showToast("Detection summary copied to clipboard.", "success");
+      } else {
+        showToast("Sharing is not supported in this browser.", "error");
+      }
+    } catch {
+      showToast("Unable to copy detection summary to clipboard.", "error");
+    } finally {
+      setIsSharing(false);
+    }
   };
 
-  const handleSave = () => {
-    showToast("Classification record successfully committed to history.", "success");
+  const handleSave = async () => {
+    if (!result || isSaving) return;
+    setIsSaving(true);
+    try {
+      const updated = await toggleSaveHistoryRecord(result.id, !result.isSaved);
+      if (updated) {
+        setResult(updated);
+      }
+    } finally {
+      setIsSaving(false);
+    }
   };
+
+  const rewriteGuidance =
+    result && result.isBullying
+      ? CATEGORY_REWRITE_GUIDANCE[result.category] ||
+        CATEGORY_REWRITE_GUIDANCE.Harassment
+      : "";
 
   return (
     <div className="flex-1 p-8 overflow-y-auto max-h-screen">
@@ -405,48 +495,93 @@ export const TextDetection: React.FC = () => {
                 </div>
 
                 {/* Safe Rewrite suggestions */}
-                {result.isBullying && result.safeRewrite && (
-                  <div className="p-4 rounded-xl border border-success/25 bg-success/5 flex flex-col gap-2.5 relative">
-                    <div className="flex justify-between items-center">
-                      <span className="text-label font-bold text-success uppercase tracking-wider flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5" /> AI Safe Suggestion
-                      </span>
-                      <button
-                        onClick={handleCopyRewrite}
-                        className="p-1 rounded-lg border border-success/25 hover:border-success text-success bg-white/5 hover:bg-success/15 transition-colors cursor-pointer"
-                        title="Copy Suggestion"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
+                {result.isBullying &&
+                  (result.safeRewrite ? (
+                    <div className="p-4 rounded-xl border border-success/25 bg-success/5 flex flex-col gap-2.5 relative">
+                      <div className="flex justify-between items-center">
+                        <span className="text-label font-bold text-success uppercase tracking-wider flex items-center gap-1">
+                          <Sparkles className="w-3.5 h-3.5" /> AI Safe Suggestion
+                        </span>
+                        <button
+                          onClick={handleCopyRewrite}
+                          className="p-1 rounded-lg border border-success/25 hover:border-success text-success bg-white/5 hover:bg-success/15 transition-colors cursor-pointer"
+                          title="Copy Suggestion"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-body text-text-main font-medium italic select-all leading-relaxed">
+                        "{result.safeRewrite}"
+                      </p>
                     </div>
-                    <p className="text-body text-text-main font-medium italic select-all leading-relaxed">
-                      "{result.safeRewrite}"
-                    </p>
-                  </div>
-                )}
+                  ) : (
+                    <div className="p-4 rounded-xl border border-glass bg-slate-900/25 light:bg-slate-50/25 flex flex-col gap-2">
+                      <span className="text-label font-bold text-text-main uppercase tracking-wider flex items-center gap-1.5">
+                        <Info className="w-3.5 h-3.5 text-primary" /> Safe Rewrite Unavailable
+                      </span>
+                      <p className="text-label text-text-sub leading-relaxed">
+                        Automated rewriting is not available because{" "}
+                        <span className="font-mono text-text-main">
+                          {result.modelName || "unitary/toxic-bert"}
+                        </span>{" "}
+                        is a classification-only model.
+                      </p>
+                      <p className="text-body text-text-main leading-relaxed">
+                        <span className="font-semibold text-primary">Guidance: </span>
+                        {rewriteGuidance}
+                      </p>
+                    </div>
+                  ))}
 
                 {/* Action commands */}
                 <div className="flex gap-2 justify-between border-t border-glass pt-4 mt-2">
                   <button
-                    onClick={handleSave}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-glass bg-surface-glass text-nav font-semibold text-text-main hover:border-primary/25 transition-all cursor-pointer"
+                    onClick={() => void handleSave()}
+                    disabled={isSaving}
+                    className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-nav font-semibold transition-all cursor-pointer disabled:opacity-50 ${
+                      result.isSaved
+                        ? "border-primary/40 bg-primary/15 text-primary"
+                        : "border-glass bg-surface-glass text-text-main hover:border-primary/25"
+                    }`}
                   >
-                    <Save className="w-4 h-4 text-primary" /> Save
+                    {isSaving ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin text-primary" /> Saving...
+                      </>
+                    ) : result.isSaved ? (
+                      <>
+                        <BookmarkCheck className="w-4 h-4 text-primary" /> Saved
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-4 h-4 text-primary" /> Save
+                      </>
+                    )}
                   </button>
                   
                   <div className="flex gap-2">
                     <button
-                      onClick={handleShare}
-                      className="p-2.5 rounded-xl border border-glass bg-surface-glass text-text-sub hover:text-primary transition-all cursor-pointer"
-                      title="Share report"
+                      onClick={() => void handleShare()}
+                      disabled={isSharing}
+                      className="p-2.5 rounded-xl border border-glass bg-surface-glass text-text-sub hover:text-primary transition-all cursor-pointer disabled:opacity-50"
+                      title="Share detection summary"
                     >
                       <Share2 className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={handleDownload}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer"
+                      onClick={() => void handleDownload()}
+                      disabled={isDownloadingReport}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer disabled:opacity-50"
                     >
-                      <Download className="w-4 h-4" /> Report
+                      {isDownloadingReport ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" /> Generating...
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-4 h-4" /> Report
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>

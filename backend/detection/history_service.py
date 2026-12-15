@@ -93,6 +93,7 @@ def serialize_analysis_record(doc: Mapping[str, Any]) -> dict[str, object]:
     if language not in ("English", "Hindi", "Hinglish"):
         language = "English"
 
+    saved_at_dt = _to_utc_datetime(doc.get("savedAt"))
     payload: dict[str, object] = {
         "id": str(doc.get("_id", "")),
         "timestamp": timestamp_str,
@@ -101,6 +102,8 @@ def serialize_analysis_record(doc: Mapping[str, Any]) -> dict[str, object]:
         "type": record_type,
         "isBullying": is_bullying,
         "isToxic": is_bullying,
+        "isSaved": bool(doc.get("isSaved", False)),
+        "savedAt": saved_at_dt.isoformat() if saved_at_dt else None,
         "confidence": confidence,
         "toxicityScore": toxicity_score,
         "severity": severity,
@@ -165,6 +168,8 @@ def save_analysis_record(
         "detectedLanguageHint": prediction.prepared.preprocessed.detected_language_hint,
         "explanation": prediction.explanation,
         "modelName": prediction.model_name,
+        "isSaved": False,
+        "savedAt": None,
         "created_at": now,
     }
 
@@ -294,6 +299,36 @@ def list_user_history(
             "ocrCount": ocr_count,
         },
     }
+
+
+def set_history_record_saved(
+    user: Mapping[str, Any],
+    record_id: str,
+    *,
+    is_saved: bool,
+) -> Optional[dict[str, object]]:
+    """Bookmark or unbookmark an existing detection record owned by ``user``."""
+    try:
+        target_oid = ObjectId(record_id)
+    except InvalidId as exc:
+        raise ValueError("Invalid detection record ID") from exc
+
+    owner_query = _owner_filter(user)
+    ownership_filter = {"$and": [{"_id": target_oid}, owner_query]}
+    col = get_analyses()
+
+    saved_at = datetime.now(timezone.utc) if is_saved else None
+    result = col.update_one(
+        ownership_filter,
+        {"$set": {"isSaved": bool(is_saved), "savedAt": saved_at}},
+    )
+    if result.matched_count == 0:
+        return None
+
+    updated = col.find_one(ownership_filter)
+    if not updated:
+        return None
+    return serialize_analysis_record(updated)
 
 
 def delete_user_history_record(user: Mapping[str, Any], record_id: str) -> bool:

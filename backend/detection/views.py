@@ -15,6 +15,7 @@ from .history_service import (
     delete_user_history_record,
     list_user_history,
     save_analysis_record,
+    set_history_record_saved,
 )
 from .inference import InferenceError, classify_ocr_image_bytes, classify_text
 from .model_loader import ModelLoadError, get_model_status
@@ -29,6 +30,7 @@ from .pipeline import prepare_detection_input
 from .preprocessing import SUPPORTED_LANGUAGES
 from .report_service import (
     build_user_reports_data,
+    generate_single_detection_pdf,
     generate_user_report_pdf,
     update_user_report_schedule,
 )
@@ -259,13 +261,39 @@ def history_view(request):
 
 @csrf_exempt
 def history_detail_view(request, record_id):
-    """Delete a single detection record owned by the authenticated user."""
-    if request.method != "DELETE":
+    """Update bookmark status (PATCH) or delete (DELETE) a user-owned record."""
+    if request.method not in ("PATCH", "DELETE"):
         return response("Method not allowed", 405)
 
     user, auth_error = get_authenticated_user(request)
     if auth_error:
         return auth_error
+
+    if request.method == "PATCH":
+        data = get_request_data(request)
+        if data is None:
+            return response("Invalid request data", 400)
+
+        is_saved = data.get("isSaved")
+        if not isinstance(is_saved, bool):
+            return response("isSaved must be a boolean", 400)
+
+        try:
+            updated_record = set_history_record_saved(
+                user, record_id, is_saved=is_saved
+            )
+        except ValueError as exc:
+            return response(str(exc), 400)
+
+        if not updated_record:
+            return response("Detection record not found", 404)
+
+        msg = (
+            "Detection record bookmarked."
+            if is_saved
+            else "Detection record removed from bookmarks."
+        )
+        return response(msg, 200, record=updated_record)
 
     try:
         deleted = delete_user_history_record(user, record_id)
@@ -333,7 +361,7 @@ def reports_view(request):
 
 @csrf_exempt
 def reports_pdf_view(request):
-    """Generate and stream a real user-scoped PDF report for download."""
+    """Generate and stream a real user-scoped PDF report (period or single record)."""
     if request.method != "GET":
         return response("Method not allowed", 405)
 
@@ -341,11 +369,21 @@ def reports_pdf_view(request):
     if auth_error:
         return auth_error
 
-    report_type = request.GET.get("type", "weekly")
-    try:
-        pdf_bytes, filename = generate_user_report_pdf(user, report_type)
-    except ValueError as exc:
-        return response(str(exc), 400)
+    record_id = (request.GET.get("recordId") or "").strip()
+    if record_id:
+        try:
+            single_pdf = generate_single_detection_pdf(user, record_id)
+        except ValueError as exc:
+            return response(str(exc), 400)
+        if not single_pdf:
+            return response("Detection record not found", 404)
+        pdf_bytes, filename = single_pdf
+    else:
+        report_type = request.GET.get("type", "weekly")
+        try:
+            pdf_bytes, filename = generate_user_report_pdf(user, report_type)
+        except ValueError as exc:
+            return response(str(exc), 400)
 
     http_resp = HttpResponse(pdf_bytes, content_type="application/pdf")
     http_resp["Content-Disposition"] = f'attachment; filename="{filename}"'

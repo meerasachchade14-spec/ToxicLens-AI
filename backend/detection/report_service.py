@@ -7,7 +7,10 @@ and persist automated dispatch preferences without duplicate collections.
 
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
+
+from bson import ObjectId
+from bson.errors import InvalidId
 
 from authentication.mongo import get_analyses, get_users
 from authentication.validators import is_valid_email, normalize_email
@@ -457,6 +460,92 @@ def generate_user_report_pdf(
         start_dt=start_dt,
         end_dt=end_dt,
     )
+
+
+def generate_single_detection_pdf(
+    user: Mapping[str, Any],
+    record_id: str,
+) -> Optional[tuple[bytes, str]]:
+    """Generate a real PDF report for one detection record owned by ``user``."""
+    try:
+        target_oid = ObjectId(record_id)
+    except InvalidId as exc:
+        raise ValueError("Invalid detection record ID") from exc
+
+    owner_query = _owner_filter(user)
+    doc = get_analyses().find_one({"$and": [{"_id": target_oid}, owner_query]})
+    if not doc:
+        return None
+
+    rec = serialize_analysis_record(doc)
+    now = datetime.now(timezone.utc)
+    user_name = str(user.get("name") or "User").strip()
+    user_email = normalize_email(str(user.get("email", "")))
+    outcome = "Cyberbullying / Toxic" if rec["isBullying"] else "Safe / Non-Toxic"
+    categories_list = rec.get("categories") or []
+    categories_str = (
+        ", ".join(str(c) for c in categories_list)
+        if isinstance(categories_list, list) and categories_list
+        else str(rec["category"])
+    )
+
+    lines: list[tuple[str, bool, int]] = [
+        ("ToxicLens AI - Detection Analysis Report", True, 16),
+        (f"Record ID: {rec['id']}", False, 10),
+        (f"Account: {user_name} ({user_email})", False, 10),
+        (f"Analyzed At: {rec['timestamp']} UTC", False, 10),
+        (f"Generated At: {now.strftime('%Y-%m-%d %H:%M:%S')} UTC", False, 10),
+        ("", False, 8),
+        ("Classification Summary", True, 12),
+        (f"Outcome: {outcome}", True, 10),
+        (
+            f"Input Type: {str(rec['type']).upper()}  |  Language: {rec['language']}  |  "
+            f"Severity: {rec['severity']}",
+            False,
+            10,
+        ),
+        (
+            f"Toxicity Score: {rec['toxicityScore']}%  |  Confidence: {rec['confidence']}%",
+            False,
+            10,
+        ),
+        (f"Categories: {categories_str}", False, 10),
+        (f"Model: {rec.get('modelName') or 'unitary/toxic-bert'}", False, 10),
+    ]
+
+    label_scores = rec.get("labelScores")
+    if isinstance(label_scores, dict) and label_scores:
+        lines.append(("", False, 8))
+        lines.append(("Model Label Probabilities", True, 12))
+        formatted_scores = ", ".join(
+            f"{k}: {round(float(v) * 100, 1)}%"
+            for k, v in sorted(label_scores.items(), key=lambda kv: -float(kv[1]))
+        )
+        for wrapped in _wrap_text(formatted_scores, max_chars=88):
+            lines.append((wrapped, False, 10))
+
+    lines.append(("", False, 8))
+    lines.append(("Analyzed Content", True, 12))
+    for wrapped in _wrap_text(str(rec["content"]), max_chars=88):
+        lines.append((wrapped, False, 10))
+
+    explanation = str(rec.get("explanation") or "").strip()
+    if explanation:
+        lines.append(("", False, 8))
+        lines.append(("Explainable AI Decision Logic", True, 12))
+        for wrapped in _wrap_text(explanation, max_chars=88):
+            lines.append((wrapped, False, 10))
+
+    safe_rewrite = str(rec.get("safeRewrite") or "").strip()
+    if safe_rewrite:
+        lines.append(("", False, 8))
+        lines.append(("Safe Rewrite Suggestion", True, 12))
+        for wrapped in _wrap_text(safe_rewrite, max_chars=88):
+            lines.append((wrapped, False, 10))
+
+    pdf_bytes = _render_pdf_document(lines)
+    filename = f"toxiclens_detection_{rec['id']}.pdf"
+    return pdf_bytes, filename
 
 
 def update_user_report_schedule(
