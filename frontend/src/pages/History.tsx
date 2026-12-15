@@ -1,13 +1,34 @@
-import React, { useState } from "react";
-import { useApp, type ScanRecord } from "../context/AppContext";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  useApp,
+  type HistoryPagination,
+  type ScanRecord,
+} from "../context/AppContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
   History, Search, Filter, Trash2, Eye, Download, FileText, ChevronLeft, ChevronRight,
-  X, Brain, Smile, Sparkles, Copy
+  X, Brain, Smile, Sparkles, Copy, RefreshCw
 } from "lucide-react";
 
+const ITEMS_PER_PAGE = 8;
+
+const EMPTY_PAGINATION: HistoryPagination = {
+  page: 1,
+  pageSize: ITEMS_PER_PAGE,
+  totalItems: 0,
+  totalPages: 0,
+  hasNext: false,
+  hasPrev: false,
+};
+
 export const HistoryPage: React.FC = () => {
-  const { history, deleteHistoryRecord, clearHistory, showToast } = useApp();
+  const {
+    authToken,
+    fetchDetectionHistory,
+    deleteHistoryRecord,
+    clearHistory,
+    showToast,
+  } = useApp();
 
   // Search & Filter state
   const [searchTerm, setSearchTerm] = useState("");
@@ -15,29 +36,65 @@ export const HistoryPage: React.FC = () => {
   const [filterCategory, setFilterCategory] = useState("All");
   const [filterLanguage, setFilterLanguage] = useState("All");
 
+  // Backend history state
+  const [records, setRecords] = useState<ScanRecord[]>([]);
+  const [pagination, setPagination] = useState<HistoryPagination>(EMPTY_PAGINATION);
+  const [isLoading, setIsLoading] = useState(false);
+
   // Modal details state
   const [selectedScan, setSelectedScan] = useState<ScanRecord | null>(null);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 8;
 
-  // Filter logic
-  const filteredHistory = history.filter((item) => {
-    const matchesSearch = item.content.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          item.id.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesSeverity = filterSeverity === "All" || item.severity === filterSeverity;
-    const matchesCategory = filterCategory === "All" || item.category === filterCategory;
-    const matchesLanguage = filterLanguage === "All" || item.language === filterLanguage;
+  const loadHistory = useCallback(async () => {
+    if (!authToken) {
+      setRecords([]);
+      setPagination(EMPTY_PAGINATION);
+      return;
+    }
 
-    return matchesSearch && matchesSeverity && matchesCategory && matchesLanguage;
-  });
+    setIsLoading(true);
+    try {
+      const data = await fetchDetectionHistory({
+        page: currentPage,
+        pageSize: ITEMS_PER_PAGE,
+        search: searchTerm,
+        severity: filterSeverity,
+        category: filterCategory,
+        language: filterLanguage,
+      });
 
-  // Paginated records
-  const totalPages = Math.ceil(filteredHistory.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const paginatedHistory = filteredHistory.slice(startIndex, startIndex + itemsPerPage);
+      if (data) {
+        setRecords(data.records);
+        setPagination(data.pagination);
+        if (data.pagination.page !== currentPage) {
+          setCurrentPage(data.pagination.page);
+        }
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [
+    authToken,
+    currentPage,
+    searchTerm,
+    filterSeverity,
+    filterCategory,
+    filterLanguage,
+    fetchDetectionHistory,
+  ]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadHistory();
+    }, searchTerm ? 200 : 0);
+    return () => clearTimeout(timer);
+  }, [loadHistory, searchTerm]);
+
+  const totalPages = pagination.totalPages;
+  const startIndex =
+    pagination.totalItems > 0 ? (pagination.page - 1) * pagination.pageSize : 0;
 
   const handlePageChange = (page: number) => {
     if (page >= 1 && page <= totalPages) {
@@ -45,15 +102,46 @@ export const HistoryPage: React.FC = () => {
     }
   };
 
-  const handleExportCSV = () => {
-    if (filteredHistory.length === 0) {
+  const handleDeleteRecord = async (id: string) => {
+    const ok = await deleteHistoryRecord(id);
+    if (!ok) return;
+    if (selectedScan?.id === id) {
+      setSelectedScan(null);
+    }
+    if (records.length === 1 && currentPage > 1) {
+      setCurrentPage((prev) => Math.max(1, prev - 1));
+    } else {
+      await loadHistory();
+    }
+  };
+
+  const handleClearAll = async () => {
+    const ok = await clearHistory();
+    if (!ok) return;
+    setRecords([]);
+    setPagination(EMPTY_PAGINATION);
+    setCurrentPage(1);
+    setSelectedScan(null);
+  };
+
+  const handleExportCSV = async () => {
+    const exportData = await fetchDetectionHistory({
+      page: 1,
+      pageSize: 100,
+      search: searchTerm,
+      severity: filterSeverity,
+      category: filterCategory,
+      language: filterLanguage,
+    });
+    const exportRows = exportData ? exportData.records : records;
+
+    if (exportRows.length === 0) {
       showToast("No records to export", "error");
       return;
     }
 
-    // Convert list to CSV string
     const headers = "ID,Timestamp,Type,IsBullying,Category,Severity,Confidence,ToxicityScore,Language,Text\n";
-    const rows = filteredHistory
+    const rows = exportRows
       .map((r) => `${r.id},"${r.timestamp}",${r.type},${r.isBullying},${r.category},${r.severity},${r.confidence}%,${r.toxicityScore}%,${r.language},"${r.content.replace(/"/g, '""')}"`)
       .join("\n");
 
@@ -63,6 +151,7 @@ export const HistoryPage: React.FC = () => {
     a.setAttribute("href", url);
     a.setAttribute("download", `toxiclens_scan_history_${new Date().toISOString().substring(0,10)}.csv`);
     a.click();
+    window.URL.revokeObjectURL(url);
     showToast("CSV scan history exported successfully!", "success");
   };
 
@@ -98,7 +187,7 @@ export const HistoryPage: React.FC = () => {
             <Download className="w-4 h-4 text-primary" /> Export CSV
           </button>
           <button
-            onClick={clearHistory}
+            onClick={handleClearAll}
             className="flex items-center gap-1.5 py-2.5 px-4 rounded-xl border border-danger/25 bg-danger/5 text-nav font-semibold text-danger hover:bg-danger/10 transition-all cursor-pointer"
           >
             <Trash2 className="w-4 h-4" /> Purge Logs
@@ -155,12 +244,12 @@ export const HistoryPage: React.FC = () => {
               className="glass-input p-2 px-3 rounded-lg text-nav font-medium focus:outline-none"
             >
               <option value="All">All Categories</option>
-              <option value="Safe">Safe</option>
+              <option value="Non-Toxic">Non-Toxic / Safe</option>
               <option value="Harassment">Harassment</option>
-              <option value="Hate Speech">Hate Speech</option>
               <option value="Threat">Threat</option>
               <option value="Insult">Insult</option>
-              <option value="Sexual Harassment">Sexual Harassment</option>
+              <option value="Profanity">Profanity</option>
+              <option value="Identity-Based Hate">Identity-Based Hate</option>
             </select>
           </div>
 
@@ -201,64 +290,77 @@ export const HistoryPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-glass text-body font-medium">
-              {paginatedHistory.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-900/10 light:hover:bg-slate-50/10 transition-colors">
-                  <td className="py-4 px-6 font-mono font-bold text-text-main">{row.id}</td>
-                  <td className="py-4 px-6 text-text-sub whitespace-nowrap">{row.timestamp}</td>
-                  <td className="py-4 px-6 text-text-main truncate max-w-[220px]" title={row.content}>
-                    {row.content}
-                  </td>
-                  <td className="py-4 px-6">
-                    <span className="text-label uppercase font-bold text-text-sub font-mono">
-                      {row.type}
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-text-sub">{row.language}</td>
-                  <td className="py-4 px-6">
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-label font-bold whitespace-nowrap
-                        ${row.isBullying 
-                          ? "bg-danger/10 border-danger/20 text-danger" 
-                          : "bg-success/10 border-success/20 text-success"
-                        }
-                      `}
-                    >
-                      {row.isBullying ? row.category : "Safe"}
-                    </span>
-                  </td>
-                  <td className="py-4 px-6">
-                    <span className={`px-2.5 py-0.5 rounded-md border text-label font-bold uppercase ${severityColors[row.severity]}`}>
-                      {row.severity}
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 font-mono font-bold text-text-main">{row.toxicityScore}%</td>
-                  <td className="py-4 px-6">
-                    <div className="flex items-center justify-center gap-2">
-                      <button
-                        onClick={() => setSelectedScan(row)}
-                        className="p-2 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-primary transition-colors cursor-pointer"
-                        title="View Details"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => deleteHistoryRecord(row.id)}
-                        className="p-2 rounded-lg border border-danger/15 bg-danger/5 hover:bg-danger/15 text-danger transition-colors cursor-pointer"
-                        title="Delete Record"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredHistory.length === 0 && (
+              {isLoading ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-text-sub">
-                    No scanning log entries found matching selected parameters.
+                    <span className="inline-flex items-center gap-2">
+                      <RefreshCw className="w-4 h-4 animate-spin text-primary" />
+                      Loading detection history...
+                    </span>
                   </td>
                 </tr>
+              ) : (
+                <>
+                  {records.map((row) => (
+                    <tr key={row.id} className="hover:bg-slate-900/10 light:hover:bg-slate-50/10 transition-colors">
+                      <td className="py-4 px-6 font-mono font-bold text-text-main">{row.id}</td>
+                      <td className="py-4 px-6 text-text-sub whitespace-nowrap">{row.timestamp}</td>
+                      <td className="py-4 px-6 text-text-main truncate max-w-[220px]" title={row.content}>
+                        {row.content}
+                      </td>
+                      <td className="py-4 px-6">
+                        <span className="text-label uppercase font-bold text-text-sub font-mono">
+                          {row.type}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6 text-text-sub">{row.language}</td>
+                      <td className="py-4 px-6">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-label font-bold whitespace-nowrap
+                            ${row.isBullying 
+                              ? "bg-danger/10 border-danger/20 text-danger" 
+                              : "bg-success/10 border-success/20 text-success"
+                            }
+                          `}
+                        >
+                          {row.isBullying ? row.category : "Safe"}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6">
+                        <span className={`px-2.5 py-0.5 rounded-md border text-label font-bold uppercase ${severityColors[row.severity]}`}>
+                          {row.severity}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6 font-mono font-bold text-text-main">{row.toxicityScore}%</td>
+                      <td className="py-4 px-6">
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            onClick={() => setSelectedScan(row)}
+                            className="p-2 rounded-lg border border-glass bg-surface-glass text-text-sub hover:text-primary transition-colors cursor-pointer"
+                            title="View Details"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => void handleDeleteRecord(row.id)}
+                            className="p-2 rounded-lg border border-danger/15 bg-danger/5 hover:bg-danger/15 text-danger transition-colors cursor-pointer"
+                            title="Delete Record"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+
+                  {records.length === 0 && (
+                    <tr>
+                      <td colSpan={9} className="py-12 text-center text-text-sub">
+                        No scanning log entries found matching selected parameters.
+                      </td>
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
           </table>
@@ -270,21 +372,21 @@ export const HistoryPage: React.FC = () => {
             <span>
               Showing <span className="text-text-main font-bold">{startIndex + 1}</span> to{" "}
               <span className="text-text-main font-bold">
-                {Math.min(startIndex + itemsPerPage, filteredHistory.length)}
+                {Math.min(startIndex + pagination.pageSize, pagination.totalItems)}
               </span>{" "}
-              of <span className="text-text-main font-bold">{filteredHistory.length}</span> logs
+              of <span className="text-text-main font-bold">{pagination.totalItems}</span> logs
             </span>
 
             <div className="flex gap-2">
               <button
-                disabled={currentPage === 1}
+                disabled={!pagination.hasPrev}
                 onClick={() => handlePageChange(currentPage - 1)}
                 className="p-1.5 rounded-lg border border-glass bg-surface-glass hover:text-primary transition-colors cursor-pointer disabled:opacity-50"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <button
-                disabled={currentPage === totalPages}
+                disabled={!pagination.hasNext}
                 onClick={() => handlePageChange(currentPage + 1)}
                 className="p-1.5 rounded-lg border border-glass bg-surface-glass hover:text-primary transition-colors cursor-pointer disabled:opacity-50"
               >
@@ -348,6 +450,17 @@ export const HistoryPage: React.FC = () => {
                   <span className="text-text-sub font-semibold">Classification Type:</span>
                   <span className="text-text-main font-bold font-mono uppercase">{selectedScan.type}</span>
                 </div>
+                {selectedScan.type === "ocr" && selectedScan.ocrImageName && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-text-sub font-semibold">Source Screenshot:</span>
+                    <span className="text-text-main font-mono text-right truncate">
+                      {selectedScan.ocrImageName}
+                      {typeof selectedScan.ocrConfidence === "number"
+                        ? ` (${selectedScan.ocrConfidence}% OCR)`
+                        : ""}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-text-sub font-semibold">Language Filter:</span>
                   <span className="text-text-main font-bold">{selectedScan.language}</span>

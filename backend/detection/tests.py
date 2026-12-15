@@ -1,7 +1,9 @@
-from datetime import datetime, timezone
+import copy
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import math
+import re
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -196,6 +198,101 @@ class _InMemoryUsersCollection:
         return self._users.get(target_id)
 
 
+def _matches_mongo_query(doc, query):
+    if not query:
+        return True
+    for key, condition in query.items():
+        if key == "$and":
+            if not all(_matches_mongo_query(doc, sub) for sub in condition):
+                return False
+        elif key == "$or":
+            if not any(_matches_mongo_query(doc, sub) for sub in condition):
+                return False
+        elif isinstance(condition, dict):
+            val = doc.get(key)
+            if "$exists" in condition:
+                exists = key in doc
+                if exists != bool(condition["$exists"]):
+                    return False
+            if "$in" in condition:
+                if isinstance(val, list):
+                    if not any(v in condition["$in"] for v in val):
+                        return False
+                elif val not in condition["$in"]:
+                    return False
+            if "$regex" in condition:
+                flags = re.IGNORECASE if "i" in condition.get("$options", "") else 0
+                if not isinstance(val, str) or not re.search(condition["$regex"], val, flags):
+                    return False
+        else:
+            val = doc.get(key)
+            if isinstance(val, list):
+                if condition not in val:
+                    return False
+            elif val != condition:
+                return False
+    return True
+
+
+class _InMemoryCursor:
+    def __init__(self, docs):
+        self._docs = list(docs)
+
+    def sort(self, key_spec):
+        for field, direction in reversed(key_spec):
+            self._docs.sort(
+                key=lambda d: d.get(field) or "",
+                reverse=(direction < 0),
+            )
+        return self
+
+    def skip(self, count):
+        self._docs = self._docs[count:]
+        return self
+
+    def limit(self, count):
+        self._docs = self._docs[:count]
+        return self
+
+    def __iter__(self):
+        return iter(self._docs)
+
+
+class _InMemoryAnalysesCollection:
+    def __init__(self, initial_docs=None):
+        self.docs = [copy.deepcopy(d) for d in (initial_docs or [])]
+
+    def insert_one(self, doc):
+        stored = copy.deepcopy(doc)
+        if "_id" not in stored:
+            stored["_id"] = ObjectId()
+        self.docs.append(stored)
+        return SimpleNamespace(inserted_id=stored["_id"])
+
+    def count_documents(self, query):
+        return sum(1 for d in self.docs if _matches_mongo_query(d, query))
+
+    def find(self, query=None):
+        matched = [
+            copy.deepcopy(d)
+            for d in self.docs
+            if _matches_mongo_query(d, query or {})
+        ]
+        return _InMemoryCursor(matched)
+
+    def delete_one(self, query):
+        for idx, doc in enumerate(self.docs):
+            if _matches_mongo_query(doc, query):
+                self.docs.pop(idx)
+                return SimpleNamespace(deleted_count=1)
+        return SimpleNamespace(deleted_count=0)
+
+    def delete_many(self, query):
+        before = len(self.docs)
+        self.docs = [d for d in self.docs if not _matches_mongo_query(d, query)]
+        return SimpleNamespace(deleted_count=before - len(self.docs))
+
+
 class DetectionPreprocessApiTests(SimpleTestCase):
     def setUp(self):
         self.client = Client()
@@ -211,6 +308,7 @@ class DetectionPreprocessApiTests(SimpleTestCase):
             "created_at": datetime.now(timezone.utc),
         }
         self.fake_users = _InMemoryUsersCollection([self.user_doc])
+        self.fake_analyses = _InMemoryAnalysesCollection()
         self.token = create_jwt(self.user_doc)
 
     def test_preprocess_requires_authentication(self):
@@ -223,7 +321,10 @@ class DetectionPreprocessApiTests(SimpleTestCase):
 
     def test_preprocess_endpoint_success_and_no_fake_prediction(self):
         raw = "@user You're a stuuuupid bewkoof!! 🙄 https://t.co/abc"
-        with patch("authentication.views.get_users", return_value=self.fake_users):
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.history_service.get_analyses",
+            return_value=self.fake_analyses,
+        ):
             resp = self.client.post(
                 "/api/detection/preprocess/",
                 data=json.dumps({"text": raw, "language": "Hinglish"}),
@@ -242,7 +343,10 @@ class DetectionPreprocessApiTests(SimpleTestCase):
         self.assertNotIn("toxicityScore", body)
 
     def test_preprocess_validation_and_status_endpoint(self):
-        with patch("authentication.views.get_users", return_value=self.fake_users):
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.history_service.get_analyses",
+            return_value=self.fake_analyses,
+        ):
             bad_resp = self.client.post(
                 "/api/detection/preprocess/",
                 data=json.dumps({"text": "   "}),
@@ -412,6 +516,7 @@ class AnalyzeApiTests(SimpleTestCase):
             "created_at": datetime.now(timezone.utc),
         }
         self.fake_users = _InMemoryUsersCollection([user_doc])
+        self.fake_analyses = _InMemoryAnalysesCollection()
         self.token = create_jwt(user_doc)
 
     def test_analyze_requires_auth_and_validates_empty_input(self):
@@ -422,7 +527,10 @@ class AnalyzeApiTests(SimpleTestCase):
         )
         self.assertEqual(unauth.status_code, 401)
 
-        with patch("authentication.views.get_users", return_value=self.fake_users):
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.history_service.get_analyses",
+            return_value=self.fake_analyses,
+        ):
             empty_resp = self.client.post(
                 "/api/detection/analyze/",
                 data=json.dumps({"text": "   "}),
@@ -432,7 +540,10 @@ class AnalyzeApiTests(SimpleTestCase):
         self.assertEqual(empty_resp.status_code, 400)
 
     def test_analyze_handles_model_load_and_inference_errors_safely(self):
-        with patch("authentication.views.get_users", return_value=self.fake_users):
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.history_service.get_analyses",
+            return_value=self.fake_analyses,
+        ):
             with patch(
                 "detection.views.classify_text",
                 side_effect=ModelLoadError("Model weights unavailable"),
@@ -482,17 +593,24 @@ class AnalyzeApiTests(SimpleTestCase):
             device="cpu",
             max_length=256,
         )
-        with patch("authentication.views.get_users", return_value=self.fake_users):
-            with patch("detection.inference.get_toxicity_model", return_value=loaded):
-                resp = self.client.post(
-                    "/api/detection/analyze/",
-                    data=json.dumps({
-                        "text": "Great presentation on safety!",
-                        "language": "English",
-                    }),
-                    content_type="application/json",
-                    HTTP_AUTHORIZATION=f"Bearer {self.token}",
-                )
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.history_service.get_analyses",
+            return_value=self.fake_analyses,
+        ):
+            with patch(
+                "detection.history_service.get_analyses",
+                return_value=self.fake_analyses,
+            ):
+                with patch("detection.inference.get_toxicity_model", return_value=loaded):
+                    resp = self.client.post(
+                        "/api/detection/analyze/",
+                        data=json.dumps({
+                            "text": "Great presentation on safety!",
+                            "language": "English",
+                        }),
+                        content_type="application/json",
+                        HTTP_AUTHORIZATION=f"Bearer {self.token}",
+                    )
         self.assertEqual(resp.status_code, 200)
         body = resp.json()
         self.assertEqual(body["originalText"], "Great presentation on safety!")
@@ -500,6 +618,9 @@ class AnalyzeApiTests(SimpleTestCase):
         self.assertEqual(body["prediction"]["category"], "Non-Toxic")
         self.assertEqual(body["prediction"]["severity"], "Low")
         self.assertGreater(body["prediction"]["confidence"], 90.0)
+        self.assertEqual(len(self.fake_analyses.docs), 1)
+        self.assertEqual(body["record"]["id"], str(self.fake_analyses.docs[0]["_id"]))
+        self.assertEqual(self.fake_analyses.docs[0]["type"], "text")
 
 
 def _get_test_font(size: int = 28):
@@ -545,6 +666,7 @@ class OcrServiceAndApiTests(SimpleTestCase):
             "created_at": datetime.now(timezone.utc),
         }
         self.fake_users = _InMemoryUsersCollection([user_doc])
+        self.fake_analyses = _InMemoryAnalysesCollection()
         self.token = create_jwt(user_doc)
 
     def test_extracts_text_from_png_and_jpeg_without_classification(self):
@@ -648,7 +770,10 @@ class OcrServiceAndApiTests(SimpleTestCase):
             max_length=256,
         )
 
-        with patch("authentication.views.get_users", return_value=self.fake_users):
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.history_service.get_analyses",
+            return_value=self.fake_analyses,
+        ):
             missing = self.client.post(
                 "/api/detection/ocr/",
                 {},
@@ -729,6 +854,10 @@ class OcrServiceAndApiTests(SimpleTestCase):
             self.assertFalse(blank_body["hasText"])
             self.assertEqual(blank_body["extractedText"], "")
             self.assertIsNone(blank_body["prediction"])
+            self.assertIsNone(blank_body["record"])
+            # Only the single successful toxic OCR classification was persisted (not blank/error calls).
+            self.assertEqual(len(self.fake_analyses.docs), 1)
+            self.assertEqual(self.fake_analyses.docs[0]["type"], "ocr")
 
             with patch(
                 "detection.inference.extract_text_from_image_bytes",
@@ -831,3 +960,234 @@ class OcrServiceAndApiTests(SimpleTestCase):
         )
         self.assertFalse(empty_res.extraction.has_text)
         self.assertIsNone(empty_res.prediction)
+
+
+class DetectionHistoryApiTests(SimpleTestCase):
+    def setUp(self):
+        self.client = Client()
+        self.alice = {
+            "_id": ObjectId(),
+            "name": "Alice",
+            "email": "alice@example.com",
+            "password_hash": hash_password("AlicePass123!"),
+            "role": "user",
+            "verified": True,
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        }
+        self.bob = {
+            "_id": ObjectId(),
+            "name": "Bob",
+            "email": "bob@example.com",
+            "password_hash": hash_password("BobPass123!"),
+            "role": "user",
+            "verified": True,
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        }
+        self.fake_users = _InMemoryUsersCollection([self.alice, self.bob])
+        self.fake_analyses = _InMemoryAnalysesCollection()
+        self.alice_token = create_jwt(self.alice)
+        self.bob_token = create_jwt(self.bob)
+
+    def _loaded_model(self, probs):
+        return LoadedToxicityModel(
+            model_name="unitary/toxic-bert",
+            tokenizer=_FakeTokenizer(),
+            model=_FakeModel([_logit(p) for p in probs]),
+            id2label={
+                0: "toxicity",
+                1: "severe_toxicity",
+                2: "obscene",
+                3: "threat",
+                4: "insult",
+                5: "identity_attack",
+            },
+            device="cpu",
+            max_length=256,
+        )
+
+    def test_history_requires_authentication(self):
+        self.assertEqual(self.client.get("/api/detection/history/").status_code, 401)
+        self.assertEqual(self.client.delete("/api/detection/history/").status_code, 401)
+        self.assertEqual(
+            self.client.delete(f"/api/detection/history/{ObjectId()}/").status_code,
+            401,
+        )
+
+    def test_text_and_ocr_persist_real_predictions_with_strict_user_isolation(self):
+        toxic_model = self._loaded_model([0.93, 0.14, 0.58, 0.03, 0.85, 0.02])
+        safe_model = self._loaded_model([0.02, 0.01, 0.01, 0.01, 0.01, 0.01])
+
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.history_service.get_analyses",
+            return_value=self.fake_analyses,
+        ):
+            # Alice runs a real Text Detection
+            with patch("detection.inference.get_toxicity_model", return_value=toxic_model):
+                alice_text = self.client.post(
+                    "/api/detection/analyze/",
+                    data=json.dumps({"text": "You are an idiot!", "language": "English"}),
+                    content_type="application/json",
+                    HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+                )
+            self.assertEqual(alice_text.status_code, 200)
+            alice_text_id = alice_text.json()["recordId"]
+
+            # Alice runs a real OCR Detection
+            png_bytes = _render_test_image_bytes(["Great job team!"], fmt="PNG")
+            ocr_upload = SimpleUploadedFile("praise.png", png_bytes, content_type="image/png")
+            with patch("detection.inference.get_toxicity_model", return_value=safe_model):
+                alice_ocr = self.client.post(
+                    "/api/detection/ocr/",
+                    {"image": ocr_upload},
+                    HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+                )
+            self.assertEqual(alice_ocr.status_code, 200)
+            alice_ocr_id = alice_ocr.json()["recordId"]
+
+            # Failed analysis must NOT create a history record
+            with patch(
+                "detection.inference.get_toxicity_model",
+                side_effect=ModelLoadError("weights missing"),
+            ):
+                failed_resp = self.client.post(
+                    "/api/detection/analyze/",
+                    data=json.dumps({"text": "should not be saved"}),
+                    content_type="application/json",
+                    HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+                )
+            self.assertEqual(failed_resp.status_code, 503)
+
+            # Bob runs his own Text Detection
+            with patch("detection.inference.get_toxicity_model", return_value=safe_model):
+                bob_text = self.client.post(
+                    "/api/detection/analyze/",
+                    data=json.dumps({"text": "Bob private safe note", "language": "English"}),
+                    content_type="application/json",
+                    HTTP_AUTHORIZATION=f"Bearer {self.bob_token}",
+                )
+            self.assertEqual(bob_text.status_code, 200)
+            bob_id = bob_text.json()["recordId"]
+
+            # Total stored in collection is 3 (2 for Alice, 1 for Bob)
+            self.assertEqual(len(self.fake_analyses.docs), 3)
+
+            # Alice sees only her 2 records
+            alice_hist = self.client.get(
+                "/api/detection/history/",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(alice_hist.status_code, 200)
+            alice_data = alice_hist.json()
+            self.assertEqual(alice_data["pagination"]["totalItems"], 2)
+            self.assertEqual(alice_data["summary"]["totalScans"], 2)
+            self.assertEqual(alice_data["summary"]["textCount"], 1)
+            self.assertEqual(alice_data["summary"]["ocrCount"], 1)
+            returned_ids = {r["id"] for r in alice_data["records"]}
+            self.assertEqual(returned_ids, {alice_text_id, alice_ocr_id})
+            self.assertNotIn(bob_id, returned_ids)
+
+            # Bob sees only his 1 record
+            bob_hist = self.client.get(
+                "/api/detection/history/",
+                HTTP_AUTHORIZATION=f"Bearer {self.bob_token}",
+            ).json()
+            self.assertEqual(bob_hist["pagination"]["totalItems"], 1)
+            self.assertEqual(bob_hist["records"][0]["id"], bob_id)
+
+            # Alice CANNOT delete Bob's record
+            forbidden_del = self.client.delete(
+                f"/api/detection/history/{bob_id}/",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(forbidden_del.status_code, 404)
+            self.assertEqual(len(self.fake_analyses.docs), 3)
+
+            # Alice CAN delete her own record
+            ok_del = self.client.delete(
+                f"/api/detection/history/{alice_text_id}/",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(ok_del.status_code, 200)
+            self.assertEqual(len(self.fake_analyses.docs), 2)
+
+            # Alice clearing history does NOT delete Bob's record
+            clear_resp = self.client.delete(
+                "/api/detection/history/",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(clear_resp.status_code, 200)
+            self.assertEqual(clear_resp.json()["deletedCount"], 1)
+            self.assertEqual(len(self.fake_analyses.docs), 1)
+            self.assertEqual(str(self.fake_analyses.docs[0]["_id"]), bob_id)
+
+    def test_history_filtering_and_pagination(self):
+        now = datetime.now(timezone.utc)
+        seeded = []
+        for idx in range(10):
+            seeded.append({
+                "_id": ObjectId(),
+                "user_id": str(self.alice["_id"]),
+                "email": self.alice["email"],
+                "type": "ocr" if idx % 2 == 0 else "text",
+                "content": f"Message {idx} {'insult' if idx < 4 else 'friendly'}",
+                "isBullying": idx < 4,
+                "isToxic": idx < 4,
+                "toxicityScore": 85.0 if idx < 4 else 4.0,
+                "confidence": 85.0 if idx < 4 else 96.0,
+                "severity": "High" if idx < 4 else "Low",
+                "category": "Insult" if idx < 4 else "Non-Toxic",
+                "categories": ["Insult", "Harassment"] if idx < 4 else [],
+                "language": "Hinglish" if idx % 3 == 0 else "English",
+                "explanation": "Model explanation",
+                "created_at": now - timedelta(minutes=idx),
+            })
+        seeded.append({
+            "_id": ObjectId(),
+            "user_id": str(self.bob["_id"]),
+            "email": self.bob["email"],
+            "type": "text",
+            "content": "Bob should never appear",
+            "isBullying": True,
+            "severity": "High",
+            "category": "Insult",
+            "language": "English",
+            "created_at": now,
+        })
+        self.fake_analyses = _InMemoryAnalysesCollection(seeded)
+
+        with patch("authentication.views.get_users", return_value=self.fake_users), patch(
+            "detection.history_service.get_analyses",
+            return_value=self.fake_analyses,
+        ):
+            page1 = self.client.get(
+                "/api/detection/history/?page=1&pageSize=8",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            ).json()
+            self.assertEqual(len(page1["records"]), 8)
+            self.assertEqual(page1["pagination"]["totalItems"], 10)
+            self.assertEqual(page1["pagination"]["totalPages"], 2)
+            self.assertTrue(page1["pagination"]["hasNext"])
+            self.assertFalse(page1["pagination"]["hasPrev"])
+
+            page2 = self.client.get(
+                "/api/detection/history/?page=2&pageSize=8",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            ).json()
+            self.assertEqual(len(page2["records"]), 2)
+            self.assertFalse(page2["pagination"]["hasNext"])
+            self.assertTrue(page2["pagination"]["hasPrev"])
+
+            filtered = self.client.get(
+                "/api/detection/history/?severity=High&category=Insult&search=Message",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            ).json()
+            self.assertEqual(filtered["pagination"]["totalItems"], 4)
+            self.assertTrue(all(r["severity"] == "High" for r in filtered["records"]))
+
+            bad_page = self.client.get(
+                "/api/detection/history/?page=abc",
+                HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
+            )
+            self.assertEqual(bad_page.status_code, 400)

@@ -19,6 +19,7 @@ from .mongo import (
     get_pending_registrations,
     get_password_resets,
     get_admin_audit_logs,
+    get_analyses,
 )
 from .validators import (
     normalize_email,
@@ -350,6 +351,13 @@ def delete_account(request):
         get_password_resets().delete_many(
             {"email": {"$in": user_emails}}
         )
+
+    get_analyses().delete_many({
+        "$or": [
+            {"user_id": str(user["_id"])},
+            {"user_id": {"$exists": False}, "email": {"$in": user_emails}},
+        ]
+    })
 
     result = get_users().delete_one({"_id": user["_id"]})
     if result.deleted_count == 0:

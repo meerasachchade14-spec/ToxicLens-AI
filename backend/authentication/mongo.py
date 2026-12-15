@@ -34,6 +34,10 @@ def get_db():
             "email", unique=True
         )
 
+        # User-scoped Text & OCR toxicity detection history.
+        _db.analyses.create_index([("user_id", 1), ("created_at", -1)])
+        _db.analyses.create_index([("email", 1), ("created_at", -1)])
+
     return _db
 
 
@@ -51,6 +55,10 @@ def get_password_resets():
 
 def get_admin_audit_logs():
     return get_db()["admin_audit_logs"]
+
+
+def get_analyses():
+    return get_db()["analyses"]
 
 
 def close_connection():

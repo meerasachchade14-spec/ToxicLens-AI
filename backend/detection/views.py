@@ -7,6 +7,14 @@ from authentication.views import (
     response,
 )
 
+from .history_service import (
+    DEFAULT_HISTORY_PAGE_SIZE,
+    MAX_HISTORY_PAGE_SIZE,
+    clear_user_history,
+    delete_user_history_record,
+    list_user_history,
+    save_analysis_record,
+)
 from .inference import InferenceError, classify_ocr_image_bytes, classify_text
 from .model_loader import ModelLoadError, get_model_status
 from .ocr_service import (
@@ -72,7 +80,7 @@ def analyze_view(request):
     if method_error:
         return method_error
 
-    _, auth_error = get_authenticated_user(request)
+    user, auth_error = get_authenticated_user(request)
     if auth_error:
         return auth_error
 
@@ -101,10 +109,13 @@ def analyze_view(request):
     except InferenceError as exc:
         return response(str(exc), 500)
 
+    saved_record = save_analysis_record(user=user, prediction=prediction)
     return response(
         "Text analyzed successfully",
         200,
         **prediction.to_api_payload(),
+        record=saved_record,
+        recordId=saved_record["id"],
     )
 
 
@@ -115,7 +126,7 @@ def ocr_extract_view(request):
     if method_error:
         return method_error
 
-    _, auth_error = get_authenticated_user(request)
+    user, auth_error = get_authenticated_user(request)
     if auth_error:
         return auth_error
 
@@ -153,15 +164,115 @@ def ocr_extract_view(request):
     except InferenceError as exc:
         return response(str(exc), 500)
 
+    saved_record = None
+    if ocr_result.prediction is not None:
+        saved_record = save_analysis_record(
+            user=user,
+            prediction=ocr_result.prediction,
+            extraction=ocr_result.extraction,
+        )
+
     msg = (
         "Screenshot analyzed successfully"
         if ocr_result.extraction.has_text
         else "No readable text found in the uploaded image."
     )
+    extra_fields = {"record": saved_record}
+    if saved_record is not None:
+        extra_fields["recordId"] = saved_record["id"]
+
     return response(
         msg,
         200,
         **ocr_result.to_api_payload(),
+        **extra_fields,
+    )
+
+
+def _parse_positive_int(raw_value, default, minimum, maximum):
+    if raw_value is None or raw_value == "":
+        return default, None
+    try:
+        parsed = int(raw_value)
+    except (TypeError, ValueError):
+        return None, "must be an integer"
+    if parsed < minimum or parsed > maximum:
+        return None, f"must be between {minimum} and {maximum}"
+    return parsed, None
+
+
+@csrf_exempt
+def history_view(request):
+    """Fetch or clear detection history strictly for the authenticated user."""
+    user, auth_error = get_authenticated_user(request)
+    if auth_error:
+        return auth_error
+
+    if request.method == "GET":
+        page, page_err = _parse_positive_int(
+            request.GET.get("page"), 1, 1, 10000
+        )
+        if page_err:
+            return response(f"page {page_err}", 400)
+
+        page_size, size_err = _parse_positive_int(
+            request.GET.get("pageSize"),
+            DEFAULT_HISTORY_PAGE_SIZE,
+            1,
+            MAX_HISTORY_PAGE_SIZE,
+        )
+        if size_err:
+            return response(f"pageSize {size_err}", 400)
+
+        data = list_user_history(
+            user,
+            page=page,
+            page_size=page_size,
+            search=request.GET.get("search", ""),
+            severity=request.GET.get("severity", "All"),
+            category=request.GET.get("category", "All"),
+            language=request.GET.get("language", "All"),
+            source_type=request.GET.get("type", "All"),
+        )
+        return response(
+            "Detection history fetched successfully",
+            200,
+            **data,
+        )
+
+    if request.method == "DELETE":
+        deleted_count = clear_user_history(user)
+        return response(
+            "Detection history cleared successfully",
+            200,
+            deletedCount=deleted_count,
+        )
+
+    return response("Method not allowed", 405)
+
+
+@csrf_exempt
+def history_detail_view(request, record_id):
+    """Delete a single detection record owned by the authenticated user."""
+    if request.method != "DELETE":
+        return response("Method not allowed", 405)
+
+    user, auth_error = get_authenticated_user(request)
+    if auth_error:
+        return auth_error
+
+    try:
+        deleted = delete_user_history_record(user, record_id)
+    except ValueError as exc:
+        return response(str(exc), 400)
+
+    if not deleted:
+        return response("Detection record not found", 404)
+
+    return response(
+        "Detection record deleted successfully",
+        200,
+        recordId=record_id,
     )
 
 

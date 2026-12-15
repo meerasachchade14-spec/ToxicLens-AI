@@ -108,6 +108,29 @@ export interface AdminLog {
   status: "Success" | "Failed";
 }
 
+export interface HistoryPagination {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+}
+
+export interface HistorySummary {
+  totalScans: number;
+  safeCount: number;
+  bullyingCount: number;
+  textCount: number;
+  ocrCount: number;
+}
+
+export interface HistoryPageData {
+  records: ScanRecord[];
+  pagination: HistoryPagination;
+  summary: HistorySummary;
+}
+
 interface AppContextType {
   user: UserProfile | null;
   authToken: string | null;
@@ -169,8 +192,17 @@ interface AppContextType {
     file: File,
     language?: "Auto" | "English" | "Hindi" | "Hinglish"
   ) => Promise<OcrExtractionResult | null>;
-  deleteHistoryRecord: (id: string) => void;
-  clearHistory: () => void;
+  fetchDetectionHistory: (params?: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    severity?: string;
+    category?: string;
+    language?: string;
+    type?: string;
+  }) => Promise<HistoryPageData | null>;
+  deleteHistoryRecord: (id: string) => Promise<boolean>;
+  clearHistory: () => Promise<boolean>;
   markNotificationRead: (id: string) => void;
   addAdminLog: (action: string) => void;
   fetchAdminDashboard: () => Promise<AdminDashboardData | null>;
@@ -382,107 +414,6 @@ const mapBackendUserToProfile = (
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const initialHistory: ScanRecord[] = [
-  {
-    id: "SCN-101",
-    timestamp: "2026-07-17 14:32",
-    content: "Hey, you are incredibly fat and ugly, you should delete your account.",
-    type: "text",
-    isBullying: true,
-    confidence: 96,
-    toxicityScore: 92,
-    severity: "High",
-    category: "Harassment",
-    emotion: "Sadness",
-    language: "English",
-    flaggedWords: ["fat", "ugly", "delete your account"],
-    explanation: "The content contains body-shaming terminology and encourages account self-deletion, violating platform guidelines on direct harassment.",
-    safeRewrite: "I strongly disagree with your style and think you should post different content.",
-  },
-  {
-    id: "SCN-102",
-    timestamp: "2026-07-17 12:15",
-    content: "This is a great product representation, can't wait for the production release!",
-    type: "text",
-    isBullying: false,
-    confidence: 99,
-    toxicityScore: 2,
-    severity: "Low",
-    category: "Safe",
-    emotion: "Neutral",
-    language: "English",
-    flaggedWords: [],
-    explanation: "This comment is safe and constructive with positive sentiment.",
-    safeRewrite: "",
-  },
-  {
-    id: "SCN-103",
-    timestamp: "2026-07-16 18:44",
-    content: "Screen shot from chat: Tu bahut bada bewakoof hai, tujhe kuch nahi pata.",
-    type: "ocr",
-    ocrImageName: "discord_flame_war.png",
-    ocrConfidence: 94,
-    isBullying: true,
-    confidence: 89,
-    toxicityScore: 81,
-    severity: "Medium",
-    category: "Insult",
-    emotion: "Anger",
-    language: "Hinglish",
-    flaggedWords: ["bewakoof", "kuch nahi pata"],
-    explanation: "The OCR text contains Hinglish insults ('bewakoof' translating to idiot) directed at another user's capabilities.",
-    safeRewrite: "Mujhe lagta hai aap is vishay ke baare me thoda kam jaante hain.",
-  },
-  {
-    id: "SCN-104",
-    timestamp: "2026-07-16 11:20",
-    content: "Agar tumne firse mere posts par comment kiya, to tumhare liye achha nahi hoga. Mai tumhara address jaanta hu.",
-    type: "text",
-    isBullying: true,
-    confidence: 97,
-    toxicityScore: 95,
-    severity: "Extreme",
-    category: "Threat",
-    emotion: "Fear",
-    language: "Hindi",
-    flaggedWords: ["achha nahi hoga", "address jaanta hu"],
-    explanation: "The text contains a direct personal threat ('achha nahi hoga') and claims knowledge of physical location ('address jaanta hu') to intimidate.",
-    safeRewrite: "Kripya mere posts par aage se comment na karein.",
-  },
-  {
-    id: "SCN-105",
-    timestamp: "2026-07-15 15:10",
-    content: "Oh brilliant! Another delay. You guys are absolute geniuses. 🙄",
-    type: "text",
-    isBullying: true,
-    confidence: 76,
-    toxicityScore: 68,
-    severity: "Low",
-    category: "Insult",
-    emotion: "Anger",
-    language: "English",
-    flaggedWords: ["absolute geniuses"],
-    explanation: "The comment contains sarcasm (detected from tone, emoji, and semantic structure) meant to insult the developers' competency.",
-    safeRewrite: "I am disappointed with the delay and hope for updates soon.",
-  },
-  {
-    id: "SCN-106",
-    timestamp: "2026-07-15 09:30",
-    content: "Shut up, you brainless cow. Nobody wants to hear your opinion on this forum.",
-    type: "text",
-    isBullying: true,
-    confidence: 95,
-    toxicityScore: 89,
-    severity: "High",
-    category: "Harassment",
-    emotion: "Anger",
-    language: "English",
-    flaggedWords: ["Shut up", "brainless cow", "Nobody wants to hear"],
-    explanation: "Direct aggressive harassment featuring animal comparisons and verbal abuse.",
-    safeRewrite: "I disagree with your opinion on this forum.",
-  }
-];
-
 const initialNotifications: SystemNotification[] = [
   {
     id: "notif-1",
@@ -559,9 +490,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return "landing";
   });
 
-  const [history, setHistory] = useState<ScanRecord[]>(() => {
-    const saved = localStorage.getItem("history");
-    return saved ? JSON.parse(saved) : initialHistory;
+  const [history, setHistory] = useState<ScanRecord[]>([]);
+  const [historySummary, setHistorySummary] = useState<HistorySummary>({
+    totalScans: 0,
+    safeCount: 0,
+    bullyingCount: 0,
+    textCount: 0,
+    ocrCount: 0,
   });
 
   const [notifications, setNotifications] = useState<SystemNotification[]>(initialNotifications);
@@ -586,18 +521,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [user]);
 
-  useEffect(() => {
-    localStorage.setItem("history", JSON.stringify(history));
-  }, [history]);
-
-  const totalScans = history.length;
-  const accuracy = totalScans > 0 ? Math.round(((totalScans - 1) / totalScans) * 100) : 98;
+  const avgConfidence =
+    history.length > 0
+      ? Math.round(
+          history.reduce((sum, item) => sum + (item.confidence || 0), 0) /
+            history.length
+        )
+      : 0;
 
   const scanStats = {
-    totalScans: (user?.scanCount || 0) + totalScans - initialHistory.length,
-    safeCount: Math.round(((user?.scanCount || 0) + totalScans) * 0.82),
-    bullyingCount: Math.round(((user?.scanCount || 0) + totalScans) * 0.18),
-    accuracy: accuracy
+    totalScans: historySummary.totalScans,
+    safeCount: historySummary.safeCount,
+    bullyingCount: historySummary.bullyingCount,
+    accuracy: avgConfidence,
   };
 
   const showToast = (message: string, type: "success" | "error" | "info" = "success") => {
@@ -901,8 +837,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem("authToken");
     localStorage.removeItem("user");
     localStorage.removeItem("currentView");
+    localStorage.removeItem("history");
     setAuthToken(null);
     setUser(null);
+    setHistory([]);
+    setHistorySummary({
+      totalScans: 0,
+      safeCount: 0,
+      bullyingCount: 0,
+      textCount: 0,
+      ocrCount: 0,
+    });
     setView("landing");
     showToast("Logged out successfully.", "info");
     addAdminLog("User Session Logout");
@@ -1044,14 +989,193 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAdminLogs((prev) => [newLog, ...prev]);
   };
 
-  const deleteHistoryRecord = (id: string) => {
-    setHistory((prev) => prev.filter((r) => r.id !== id));
-    showToast("Scan record deleted.", "info");
+  const fetchDetectionHistory = async (
+    params: {
+      page?: number;
+      pageSize?: number;
+      search?: string;
+      severity?: string;
+      category?: string;
+      language?: string;
+      type?: string;
+    } = {}
+  ): Promise<HistoryPageData | null> => {
+    if (!authToken) {
+      return null;
+    }
+
+    const query = new URLSearchParams();
+    if (params.page) query.set("page", String(params.page));
+    if (params.pageSize) query.set("pageSize", String(params.pageSize));
+    if (params.search?.trim()) query.set("search", params.search.trim());
+    if (params.severity && params.severity !== "All") {
+      query.set("severity", params.severity);
+    }
+    if (params.category && params.category !== "All") {
+      query.set("category", params.category);
+    }
+    if (params.language && params.language !== "All") {
+      query.set("language", params.language);
+    }
+    if (params.type && params.type !== "All") {
+      query.set("type", params.type);
+    }
+
+    const qs = query.toString();
+
+    try {
+      const res = await fetch(
+        `${DETECTION_API_BASE_URL}/history/${qs ? `?${qs}` : ""}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        }
+      );
+
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (res.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        setUser(null);
+        setHistory([]);
+        return null;
+      }
+
+      if (!res.ok || !Array.isArray(data.records) || !data.pagination) {
+        return null;
+      }
+
+      const records = data.records as ScanRecord[];
+      const pagination = data.pagination as HistoryPagination;
+      const summary = (data.summary as HistorySummary) || {
+        totalScans: pagination.totalItems,
+        safeCount: records.filter((r) => !r.isBullying).length,
+        bullyingCount: records.filter((r) => r.isBullying).length,
+        textCount: records.filter((r) => r.type === "text").length,
+        ocrCount: records.filter((r) => r.type === "ocr").length,
+      };
+
+      setHistorySummary(summary);
+      const isDefaultQuery =
+        (!params.page || params.page === 1) &&
+        !params.search?.trim() &&
+        (!params.severity || params.severity === "All") &&
+        (!params.category || params.category === "All") &&
+        (!params.language || params.language === "All") &&
+        (!params.type || params.type === "All");
+      if (isDefaultQuery) {
+        setHistory(records);
+      }
+
+      return { records, pagination, summary };
+    } catch {
+      return null;
+    }
   };
 
-  const clearHistory = () => {
-    setHistory([]);
-    showToast("Scan history cleared successfully.", "success");
+  const deleteHistoryRecord = async (id: string): Promise<boolean> => {
+    if (!authToken) {
+      showToast("Please log in again.", "error");
+      return false;
+    }
+
+    try {
+      const res = await fetch(`${DETECTION_API_BASE_URL}/history/${id}/`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (res.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        setUser(null);
+        return false;
+      }
+
+      if (!res.ok) {
+        showToast(
+          (data.message as string) || "Unable to delete detection record.",
+          "error"
+        );
+        return false;
+      }
+
+      const deletedItem = history.find((r) => r.id === id);
+      setHistory((prev) => prev.filter((r) => r.id !== id));
+      setHistorySummary((prev) => ({
+        ...prev,
+        totalScans: Math.max(0, prev.totalScans - 1),
+        safeCount:
+          deletedItem && !deletedItem.isBullying
+            ? Math.max(0, prev.safeCount - 1)
+            : prev.safeCount,
+        bullyingCount:
+          deletedItem && deletedItem.isBullying
+            ? Math.max(0, prev.bullyingCount - 1)
+            : prev.bullyingCount,
+      }));
+      showToast("Scan record deleted.", "info");
+      return true;
+    } catch {
+      showToast("Unable to connect to detection server.", "error");
+      return false;
+    }
+  };
+
+  const clearHistory = async (): Promise<boolean> => {
+    if (!authToken) {
+      showToast("Please log in again.", "error");
+      return false;
+    }
+
+    try {
+      const res = await fetch(`${DETECTION_API_BASE_URL}/history/`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (!res.ok) {
+        showToast(
+          (data.message as string) || "Unable to clear scan history.",
+          "error"
+        );
+        return false;
+      }
+
+      setHistory([]);
+      setHistorySummary({
+        totalScans: 0,
+        safeCount: 0,
+        bullyingCount: 0,
+        textCount: 0,
+        ocrCount: 0,
+      });
+      showToast("Scan history cleared successfully.", "success");
+      return true;
+    } catch {
+      showToast("Unable to connect to detection server.", "error");
+      return false;
+    }
   };
 
   const markNotificationRead = (id: string) => {
@@ -1109,6 +1233,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     fetchProfile();
+    localStorage.removeItem("history");
+
+    const loadInitialHistory = async () => {
+      try {
+        const res = await fetch(`${DETECTION_API_BASE_URL}/history/?page=1&pageSize=12`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        });
+        const data = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        if (!res.ok || !isActive || !Array.isArray(data.records)) {
+          return;
+        }
+        setHistory(data.records as ScanRecord[]);
+        if (data.summary && typeof data.summary === "object") {
+          setHistorySummary(data.summary as HistorySummary);
+        }
+      } catch {
+        // Keep history empty on transient load failure
+      }
+    };
+
+    loadInitialHistory();
 
     return () => {
       isActive = false;
@@ -1414,7 +1565,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.removeItem("toxiclens_default_lang");
       setAuthToken(null);
       setUser(null);
-      setHistory(initialHistory);
+      setHistory([]);
+      setHistorySummary({
+        totalScans: 0,
+        safeCount: 0,
+        bullyingCount: 0,
+        textCount: 0,
+        ocrCount: 0,
+      });
       setView("login");
       showToast(
         (data.message as string) || "Account deleted permanently.",
@@ -1491,13 +1649,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       modelName: pred.modelName,
     };
 
+    const backendRecord =
+      params.data.record && typeof params.data.record === "object"
+        ? (params.data.record as Partial<ScanRecord>)
+        : null;
+
     const scanRecord: ScanRecord = {
-      id: `SCN-${Date.now().toString(36).toUpperCase()}`,
-      timestamp: new Date().toISOString().replace("T", " ").substring(0, 16),
+      id:
+        (backendRecord?.id && String(backendRecord.id)) ||
+        `SCN-${Date.now().toString(36).toUpperCase()}`,
+      timestamp:
+        backendRecord?.timestamp ||
+        new Date().toISOString().replace("T", " ").substring(0, 16),
       content:
-        typeof params.data.originalText === "string"
+        backendRecord?.content ??
+        (typeof params.data.originalText === "string"
           ? params.data.originalText
-          : params.fallbackText,
+          : params.fallbackText),
       type: params.type,
       isBullying: isToxic,
       confidence,
@@ -1508,14 +1676,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       labelScores,
       modelName: pred.modelName,
       language: resolvedLanguage,
-      flaggedWords: [],
+      flaggedWords: Array.isArray(backendRecord?.flaggedWords)
+        ? backendRecord.flaggedWords
+        : [],
       explanation,
-      safeRewrite: "",
+      safeRewrite: backendRecord?.safeRewrite || "",
       ...(params.type === "ocr"
         ? {
-            ocrImageName: params.ocrImageName,
+            ocrImageName: backendRecord?.ocrImageName ?? params.ocrImageName,
             ocrConfidence:
-              typeof params.ocrConfidence === "number"
+              typeof backendRecord?.ocrConfidence === "number"
+                ? backendRecord.ocrConfidence
+                : typeof params.ocrConfidence === "number"
                 ? params.ocrConfidence
                 : undefined,
           }
@@ -1588,6 +1760,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       setHistory((prev) => [newScan, ...prev]);
+      setHistorySummary((prev) => ({
+        ...prev,
+        totalScans: prev.totalScans + 1,
+        safeCount: prediction.isToxic ? prev.safeCount : prev.safeCount + 1,
+        bullyingCount: prediction.isToxic
+          ? prev.bullyingCount + 1
+          : prev.bullyingCount,
+        textCount: prev.textCount + 1,
+      }));
 
       if (user) {
         setUser((prev) =>
@@ -1691,8 +1872,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         prediction = built.prediction;
         scanRecord = built.scanRecord;
+        const isToxicPrediction = built.prediction.isToxic;
 
         setHistory((prev) => [scanRecord!, ...prev]);
+        setHistorySummary((prev) => ({
+          ...prev,
+          totalScans: prev.totalScans + 1,
+          safeCount: isToxicPrediction ? prev.safeCount : prev.safeCount + 1,
+          bullyingCount: isToxicPrediction
+            ? prev.bullyingCount + 1
+            : prev.bullyingCount,
+          ocrCount: prev.ocrCount + 1,
+        }));
         if (user) {
           setUser((prev) =>
             prev ? { ...prev, scanCount: prev.scanCount + 1 } : null
@@ -1778,6 +1969,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         resetUserPassword,
         analyzeText,
         extractOcrText,
+        fetchDetectionHistory,
         deleteHistoryRecord,
         clearHistory,
         markNotificationRead,

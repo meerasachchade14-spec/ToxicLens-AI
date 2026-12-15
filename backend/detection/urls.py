@@ -6,5 +6,7 @@ urlpatterns = [
     path("preprocess/", views.preprocess_view, name="detection-preprocess"),
     path("analyze/", views.analyze_view, name="detection-analyze"),
     path("ocr/", views.ocr_extract_view, name="detection-ocr"),
+    path("history/", views.history_view, name="detection-history"),
+    path("history/<str:record_id>/", views.history_detail_view, name="detection-history-detail"),
     path("status/", views.pipeline_status, name="detection-status"),
 ]
