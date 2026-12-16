@@ -9,9 +9,11 @@ from dataclasses import asdict, dataclass
 from typing import Optional
 
 from .model_loader import (
+    LoadedToxicityModel,
     ModelConfig,
     ModelLoadError,
     get_default_model_config,
+    get_multilingual_model_config,
     get_toxicity_model,
 )
 from .ocr_service import OcrExtractionResult, extract_text_from_image_bytes
@@ -25,17 +27,24 @@ from .pipeline import (
 SEVERITY_LEVELS = ("Low", "Medium", "High", "Extreme")
 
 # Canonicalize label names across Jigsaw/Unitary toxicity checkpoints
-# (e.g., toxic-bert vs multilingual-toxic-xlm-roberta).
+# (e.g., toxic-bert, multilingual-toxic-xlm-roberta) and Hinglish multi-head checkpoints.
 _LABEL_ALIAS_MAP: dict[str, str] = {
     "toxicity": "toxic",
     "toxic": "toxic",
     "severe_toxicity": "severe_toxic",
     "severe_toxic": "severe_toxic",
     "obscene": "obscene",
+    "profanity_vulgarity": "obscene",
     "threat": "threat",
     "insult": "insult",
+    "targeted_abuse_harassment": "insult",
     "identity_attack": "identity_hate",
     "identity_hate": "identity_hate",
+    "discriminatory_hate_speech": "identity_hate",
+    "caste": "identity_hate",
+    "communal_religious": "identity_hate",
+    "regional_xenophobic": "identity_hate",
+    "misogyny_gender": "identity_hate",
 }
 
 _HEAD_TO_CATEGORY: dict[str, str] = {
@@ -120,14 +129,20 @@ def _canonicalize_label_scores(
         "insult": 0.0,
         "identity_hate": 0.0,
     }
+    has_explicit_toxic = False
     for idx, prob in enumerate(raw_probs):
         raw_name = id2label.get(idx, f"label_{idx}").strip().lower()
         canonical = _LABEL_ALIAS_MAP.get(raw_name, raw_name)
+        if canonical == "toxic":
+            has_explicit_toxic = True
         clamped = round(max(0.0, min(1.0, float(prob))), 4)
         if canonical in scores:
             scores[canonical] = max(scores[canonical], clamped)
         else:
             scores[canonical] = clamped
+
+    if not has_explicit_toxic and raw_probs:
+        scores["toxic"] = round(max(scores.values(), default=0.0), 4)
     return scores
 
 
@@ -297,19 +312,25 @@ def _build_explanation(
     )
 
 
-def classify_prepared_input(
+def _resolve_model_config(
     prepared: PreparedDetectionInput,
-    *,
-    config: Optional[ModelConfig] = None,
-) -> ToxicityPrediction:
-    """Run the loaded ML toxicity classifier on a PreparedDetectionInput."""
-    cfg = config or get_default_model_config()
-    loaded = get_toxicity_model(cfg)
+    config: Optional[ModelConfig],
+) -> tuple[ModelConfig, bool]:
+    """Select primary vs multilingual ModelConfig based on detected language."""
+    if config is not None:
+        return config, False
 
-    model_text = prepared.model_input_text or prepared.original_text.strip()
-    if not model_text:
-        raise ValueError("Input text cannot be empty")
+    language = prepared.preprocessed.language
+    if language in ("Hindi", "Hinglish"):
+        return get_multilingual_model_config(), False
+    return get_default_model_config(), True
 
+
+def _predict_raw_probabilities(
+    loaded: LoadedToxicityModel,
+    model_text: str,
+) -> list[float]:
+    """Run forward pass on a loaded transformer classifier and return sigmoid probabilities."""
     try:
         import torch
     except ImportError as exc:
@@ -328,12 +349,9 @@ def classify_prepared_input(
         with torch.no_grad():
             outputs = loaded.model(**encoded)
             logits = outputs.logits
-            if logits.ndim == 2 and logits.shape[1] == 1:
-                probs = torch.sigmoid(logits[0]).tolist()
-            elif logits.ndim == 2:
-                probs = torch.sigmoid(logits[0]).tolist()
-            else:
-                raise InferenceError("Unexpected model output tensor shape.")
+            if logits.ndim == 2 and logits.shape[1] >= 1:
+                return torch.sigmoid(logits[0]).tolist()
+            raise InferenceError("Unexpected model output tensor shape.")
     except ModelLoadError:
         raise
     except InferenceError:
@@ -341,7 +359,72 @@ def classify_prepared_input(
     except Exception as exc:
         raise InferenceError(f"Model inference failed: {exc}") from exc
 
+
+def _calibrate_ambiguous_english_scores(
+    scores: dict[str, float],
+    *,
+    loaded: LoadedToxicityModel,
+    cfg: ModelConfig,
+    model_text: str,
+) -> dict[str, float]:
+    """Cross-check English profanity/toxic flags lacking targeted attack sub-labels."""
+    toxic_prob = scores.get("toxic", 0.0)
+    targeted_sublabel = max(
+        scores.get("severe_toxic", 0.0),
+        scores.get("threat", 0.0),
+        scores.get("insult", 0.0),
+        scores.get("identity_hate", 0.0),
+    )
+    if toxic_prob < cfg.toxicity_threshold or targeted_sublabel >= 0.50:
+        return scores
+
+    secondary_cfg = get_multilingual_model_config()
+    if secondary_cfg.model_name == loaded.model_name:
+        return scores
+
+    try:
+        secondary_loaded = get_toxicity_model(secondary_cfg)
+        if secondary_loaded.model_name == loaded.model_name:
+            return scores
+        secondary_probs = _predict_raw_probabilities(secondary_loaded, model_text)
+    except (ModelLoadError, InferenceError):
+        return scores
+
+    secondary_max = max((float(p) for p in secondary_probs), default=0.0)
+    if secondary_max >= 0.20:
+        return scores
+
+    calibrated = dict(scores)
+    calibrated["toxic"] = round((toxic_prob * 0.25) + (secondary_max * 0.75), 4)
+    calibrated["obscene"] = round(
+        min(calibrated.get("obscene", 0.0), calibrated["toxic"]), 4
+    )
+    return calibrated
+
+
+def classify_prepared_input(
+    prepared: PreparedDetectionInput,
+    *,
+    config: Optional[ModelConfig] = None,
+) -> ToxicityPrediction:
+    """Run the loaded ML toxicity classifier on a PreparedDetectionInput."""
+    cfg, allow_english_calibration = _resolve_model_config(prepared, config)
+    loaded = get_toxicity_model(cfg)
+
+    model_text = prepared.model_input_text or prepared.original_text.strip()
+    if not model_text:
+        raise ValueError("Input text cannot be empty")
+
+    probs = _predict_raw_probabilities(loaded, model_text)
     scores = _canonicalize_label_scores(probs, loaded.id2label)
+    if allow_english_calibration and prepared.preprocessed.language == "English":
+        scores = _calibrate_ambiguous_english_scores(
+            scores,
+            loaded=loaded,
+            cfg=cfg,
+            model_text=model_text,
+        )
+
     toxic_prob = scores.get("toxic", 0.0)
     max_sublabel = max(
         scores.get("severe_toxic", 0.0),

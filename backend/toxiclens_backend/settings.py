@@ -87,6 +87,10 @@ TOXICLENS_MODEL_NAME = os.getenv(
     "TOXICLENS_MODEL_NAME",
     "unitary/toxic-bert",
 ).strip()
+TOXICLENS_MULTILINGUAL_MODEL_NAME = os.getenv(
+    "TOXICLENS_MULTILINGUAL_MODEL_NAME",
+    "darelphilip/hinglish-toxicity-classifier",
+).strip()
 TOXICLENS_MODEL_DEVICE = os.getenv("TOXICLENS_MODEL_DEVICE", "").strip() or None
 TOXICLENS_MODEL_MAX_LENGTH = int(
     os.getenv("TOXICLENS_MODEL_MAX_LENGTH", "256")

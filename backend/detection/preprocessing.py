@@ -49,6 +49,9 @@ _EMOJI_CLUSTER_RE = re.compile(
 )
 
 _REPEATED_CHAR_RE = re.compile(r"([^\W\d_])\1{2,}", re.UNICODE)
+_DEVANAGARI_REPEATED_MARK_RE = re.compile(
+    r"([\u0901-\u0903\u093E-\u094D\u0962-\u0963])\1+"
+)
 _REPEATED_BANG_RE = re.compile(r"!{3,}")
 _REPEATED_QUESTION_RE = re.compile(r"\?{3,}")
 _REPEATED_DOT_RE = re.compile(r"\.{4,}")
@@ -202,6 +205,17 @@ HINGLISH_COMMON_MAP: dict[str, str] = {
     "kuttey": "kutte",
     "saalaa": "saala",
     "gaaali": "gaali",
+    "thik": "theek",
+    "shukria": "shukriya",
+    "shukriyaa": "shukriya",
+    "badiya": "badhiya",
+    "badhiyaa": "badhiya",
+    "dimag": "dimaag",
+    "naalayak": "nalayak",
+    "nalayk": "nalayak",
+    "haramkhorr": "haramkhor",
+    "smjh": "samajh",
+    "kyaa": "kya",
 }
 
 # Hinglish tokens that could collide with English words ("sale", "h", "mt", "yr")
@@ -234,7 +248,11 @@ HINGLISH_MARKERS = frozenset({
     "chutiya", "kamina", "kameena", "kamine", "gadha", "pagal", "harami",
     "kutta", "kutte", "saala", "saale", "bhadwa", "bakwas", "ghatiya",
     "badtameez", "aukaat", "bhai", "yaar", "jaanta", "hogaa", "hoga",
-    "agar", "firse", "phirse", "liye", "tumhare", "aap",
+    "agar", "firse", "phirse", "liye", "aap", "aapka", "aapko", "humara",
+    "kal", "subah", "baje", "rehna", "theek", "shukriya", "badhiya",
+    "dimaag", "nalayak", "nikamma", "besharam", "haramkhor", "bakchodi",
+    "chutiyapa", "gaali", "chup", "bhag", "nikal", "kaisa", "kaise",
+    "kaun", "kahan", "abhi", "karna", "samajh", "dost",
 })
 
 _ENGLISH_WORD_RE = re.compile(
@@ -368,10 +386,12 @@ def handle_hashtags(text: str) -> tuple[str, list[str]]:
 
 
 def normalize_repeated_characters(text: str, max_repeat: int = 2) -> str:
-    """Collapse elongated letter runs (3+ repeats -> max_repeat) without breaking double letters."""
+    """Collapse elongated letter runs (3+ repeats -> max_repeat) and repeated Devanagari marks."""
     text = _ensure_str(text)
     if max_repeat < 1:
         raise ValueError("max_repeat must be at least 1")
+
+    text = _DEVANAGARI_REPEATED_MARK_RE.sub(r"\1", text)
 
     def _replace(match: re.Match[str]) -> str:
         ch = match.group(1)
@@ -435,10 +455,19 @@ def detect_script_and_language_hint(
                 "kameena",
                 "kamine",
                 "harami",
+                "haramkhor",
                 "bhadwa",
                 "bakwas",
+                "bakchodi",
+                "chutiyapa",
+                "besharam",
+                "nalayak",
+                "nikamma",
                 "aukaat",
                 "badtameez",
+                "shukriya",
+                "badhiya",
+                "dimaag",
                 "nahi",
                 "nhi",
                 "tujhe",

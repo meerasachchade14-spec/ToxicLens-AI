@@ -13,6 +13,7 @@ from typing import Any, Optional
 from django.conf import settings
 
 DEFAULT_TOXICITY_MODEL_NAME = "unitary/toxic-bert"
+DEFAULT_MULTILINGUAL_TOXICITY_MODEL_NAME = "darelphilip/hinglish-toxicity-classifier"
 DEFAULT_MAX_SEQUENCE_LENGTH = 256
 DEFAULT_TOXICITY_THRESHOLD = 0.50
 DEFAULT_CATEGORY_THRESHOLD = 0.50
@@ -47,8 +48,7 @@ class LoadedToxicityModel:
 
 
 _MODEL_LOCK = threading.Lock()
-_CACHED_MODEL: Optional[LoadedToxicityModel] = None
-_CACHED_CONFIG_KEY: Optional[tuple[str, Optional[str], int, bool]] = None
+_MODEL_CACHE: dict[tuple[str, Optional[str], int, bool], LoadedToxicityModel] = {}
 _LAST_LOAD_ERROR: Optional[str] = None
 
 
@@ -94,11 +94,14 @@ def _env_or_setting_bool(name: str, default: bool) -> bool:
     return default
 
 
-def get_default_model_config() -> ModelConfig:
-    """Build ModelConfig from Django settings / environment variables."""
-    model_name = _env_or_setting_str(
-        "TOXICLENS_MODEL_NAME", DEFAULT_TOXICITY_MODEL_NAME
-    )
+def _config_cache_key(
+    cfg: ModelConfig,
+) -> tuple[str, Optional[str], int, bool]:
+    return (cfg.model_name, cfg.device, cfg.max_length, cfg.local_files_only)
+
+
+def _build_model_config(model_name: str) -> ModelConfig:
+    """Build a ModelConfig for the specified model using shared environment settings."""
     device_raw = _env_or_setting_str("TOXICLENS_MODEL_DEVICE", "")
     max_length = _env_or_setting_int(
         "TOXICLENS_MODEL_MAX_LENGTH", DEFAULT_MAX_SEQUENCE_LENGTH
@@ -119,6 +122,23 @@ def get_default_model_config() -> ModelConfig:
         toxicity_threshold=tox_threshold,
         category_threshold=cat_threshold,
     )
+
+
+def get_default_model_config() -> ModelConfig:
+    """Build primary ModelConfig from Django settings / environment variables."""
+    model_name = _env_or_setting_str(
+        "TOXICLENS_MODEL_NAME", DEFAULT_TOXICITY_MODEL_NAME
+    )
+    return _build_model_config(model_name)
+
+
+def get_multilingual_model_config() -> ModelConfig:
+    """Build Hindi/Hinglish ModelConfig from Django settings / environment variables."""
+    model_name = _env_or_setting_str(
+        "TOXICLENS_MULTILINGUAL_MODEL_NAME",
+        DEFAULT_MULTILINGUAL_TOXICITY_MODEL_NAME,
+    )
+    return _build_model_config(model_name)
 
 
 def _normalize_id2label(raw_id2label: Any, num_labels: int) -> dict[int, str]:
@@ -214,18 +234,14 @@ def get_toxicity_model(
     force_reload: bool = False,
 ) -> LoadedToxicityModel:
     """Return a cached thread-safe LoadedToxicityModel instance."""
-    global _CACHED_MODEL, _CACHED_CONFIG_KEY, _LAST_LOAD_ERROR
+    global _LAST_LOAD_ERROR
 
     cfg = config or get_default_model_config()
-    config_key = (cfg.model_name, cfg.device, cfg.max_length, cfg.local_files_only)
+    config_key = _config_cache_key(cfg)
 
     with _MODEL_LOCK:
-        if (
-            not force_reload
-            and _CACHED_MODEL is not None
-            and _CACHED_CONFIG_KEY == config_key
-        ):
-            return _CACHED_MODEL
+        if not force_reload and config_key in _MODEL_CACHE:
+            return _MODEL_CACHE[config_key]
 
         try:
             loaded = load_toxicity_model(cfg)
@@ -233,39 +249,42 @@ def get_toxicity_model(
             _LAST_LOAD_ERROR = str(exc)
             raise
 
-        _CACHED_MODEL = loaded
-        _CACHED_CONFIG_KEY = config_key
+        _MODEL_CACHE[config_key] = loaded
         _LAST_LOAD_ERROR = None
         return loaded
 
 
 def clear_model_cache() -> None:
-    """Clear the cached model instance (useful for tests or model reloads)."""
-    global _CACHED_MODEL, _CACHED_CONFIG_KEY, _LAST_LOAD_ERROR
+    """Clear all cached model instances (useful for tests or model reloads)."""
+    global _LAST_LOAD_ERROR
     with _MODEL_LOCK:
-        _CACHED_MODEL = None
-        _CACHED_CONFIG_KEY = None
+        _MODEL_CACHE.clear()
         _LAST_LOAD_ERROR = None
 
 
 def get_model_status() -> dict[str, object]:
-    """Return non-sensitive metadata about the configured and cached model."""
+    """Return non-sensitive metadata about the configured and cached models."""
     cfg = get_default_model_config()
+    multilingual_cfg = get_multilingual_model_config()
+    primary_key = _config_cache_key(cfg)
+
     with _MODEL_LOCK:
-        loaded = _CACHED_MODEL is not None
-        loaded_name = _CACHED_MODEL.model_name if _CACHED_MODEL is not None else None
-        device = _CACHED_MODEL.device if _CACHED_MODEL is not None else None
-        labels = (
-            list(_CACHED_MODEL.id2label.values())
-            if _CACHED_MODEL is not None
-            else []
-        )
+        primary_loaded = _MODEL_CACHE.get(primary_key)
+        any_loaded = next(iter(_MODEL_CACHE.values()), None)
+        active = primary_loaded or any_loaded
+        loaded = active is not None
+        loaded_name = active.model_name if active is not None else None
+        device = active.device if active is not None else None
+        labels = list(active.id2label.values()) if active is not None else []
+        loaded_models = [item.model_name for item in _MODEL_CACHE.values()]
         last_error = _LAST_LOAD_ERROR
 
     return {
         "modelConfigured": True,
         "modelName": loaded_name or cfg.model_name,
+        "multilingualModelName": multilingual_cfg.model_name,
         "modelLoaded": loaded,
+        "loadedModels": loaded_models,
         "device": device,
         "labels": labels,
         "lastError": last_error,

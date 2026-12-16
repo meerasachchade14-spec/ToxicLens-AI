@@ -17,6 +17,7 @@ from authentication.utils import create_jwt, hash_password
 
 from .inference import (
     InferenceError,
+    _canonicalize_label_scores,
     _compute_confidence_and_score,
     _derive_categories,
     _derive_severity,
@@ -28,6 +29,8 @@ from .model_loader import (
     ModelConfig,
     ModelLoadError,
     clear_model_cache,
+    get_model_status,
+    get_multilingual_model_config,
     get_toxicity_model,
 )
 from .ocr_service import (
@@ -1520,3 +1523,177 @@ class DetectionReportsApiTests(SimpleTestCase):
                 HTTP_AUTHORIZATION=f"Bearer {self.alice_token}",
             )
             self.assertEqual(bad_pdf.status_code, 400)
+
+
+class MultilingualRoutingAndCalibrationTests(SimpleTestCase):
+    def tearDown(self):
+        clear_model_cache()
+
+    def test_devanagari_matra_normalization_and_hinglish_autodetect(self):
+        cleaned = normalize_repeated_characters("तू पाागल है क्याा😡😡")
+        self.assertEqual(cleaned, "तू पागल है क्या😡😡")
+
+        hindi_pre = preprocess_text("तू बकवाास बंद कर 😡😡")
+        self.assertEqual(hindi_pre.language, "Hindi")
+        self.assertIn("बकवास", hindi_pre.cleaned_text)
+        self.assertIn("😡", hindi_pre.emojis)
+
+        safe_hinglish = preprocess_text("kal subah meeting 10 baje hai, sab ready rehna.")
+        self.assertEqual(safe_hinglish.language, "Hinglish")
+
+        toxic_hinglish = preprocess_text("tu nalayak insaan hai")
+        self.assertEqual(toxic_hinglish.language, "Hinglish")
+
+    def test_canonicalizes_seven_head_hinglish_labels(self):
+        id2label = {
+            0: "profanity_vulgarity",
+            1: "targeted_abuse_harassment",
+            2: "discriminatory_hate_speech",
+            3: "caste",
+            4: "communal_religious",
+            5: "regional_xenophobic",
+            6: "misogyny_gender",
+        }
+        probs = [0.76, 0.91, 0.12, 0.04, 0.03, 0.05, 0.18]
+        scores = _canonicalize_label_scores(probs, id2label)
+
+        self.assertAlmostEqual(scores["obscene"], 0.76, places=4)
+        self.assertAlmostEqual(scores["insult"], 0.91, places=4)
+        self.assertAlmostEqual(scores["identity_hate"], 0.18, places=4)
+        self.assertAlmostEqual(scores["toxic"], 0.91, places=4)
+
+        cat, cats = _derive_categories(scores, is_toxic=True, category_threshold=0.5)
+        self.assertEqual(cat, "Insult")
+        self.assertIn("Profanity", cats)
+        self.assertIn("Harassment", cats)
+
+    def test_multi_model_cache_retains_both_models_concurrently(self):
+        clear_model_cache()
+        primary_cfg = ModelConfig(model_name="unitary/toxic-bert")
+        multi_cfg = get_multilingual_model_config()
+
+        primary_loaded = LoadedToxicityModel(
+            model_name=primary_cfg.model_name,
+            tokenizer=_FakeTokenizer(),
+            model=_FakeModel([0.0] * 6),
+            id2label={0: "toxic"},
+            device="cpu",
+            max_length=256,
+        )
+        multi_loaded = LoadedToxicityModel(
+            model_name=multi_cfg.model_name,
+            tokenizer=_FakeTokenizer(),
+            model=_FakeModel([0.0] * 7),
+            id2label={0: "profanity_vulgarity"},
+            device="cpu",
+            max_length=256,
+        )
+
+        with patch(
+            "detection.model_loader.load_toxicity_model",
+            side_effect=[primary_loaded, multi_loaded],
+        ) as loader_mock:
+            m1 = get_toxicity_model(primary_cfg)
+            m2 = get_toxicity_model(multi_cfg)
+            m1_again = get_toxicity_model(primary_cfg)
+
+        self.assertEqual(loader_mock.call_count, 2)
+        self.assertIs(m1, primary_loaded)
+        self.assertIs(m2, multi_loaded)
+        self.assertIs(m1_again, primary_loaded)
+
+        status = get_model_status()
+        self.assertTrue(status["modelLoaded"])
+        self.assertEqual(
+            status["loadedModels"],
+            [primary_cfg.model_name, multi_cfg.model_name],
+        )
+
+    def test_language_routing_and_english_uncertainty_calibration(self):
+        english_model = LoadedToxicityModel(
+            model_name="unitary/toxic-bert",
+            tokenizer=_FakeTokenizer(),
+            model=_FakeModel([
+                _logit(0.92),  # toxic
+                _logit(0.01),  # severe_toxic
+                _logit(0.55),  # obscene
+                _logit(0.01),  # threat
+                _logit(0.18),  # insult (< 0.50 -> triggers secondary check)
+                _logit(0.01),  # identity_hate
+            ]),
+            id2label={
+                0: "toxic",
+                1: "severe_toxic",
+                2: "obscene",
+                3: "threat",
+                4: "insult",
+                5: "identity_hate",
+            },
+            device="cpu",
+            max_length=256,
+        )
+        multilingual_low = LoadedToxicityModel(
+            model_name="darelphilip/hinglish-toxicity-classifier",
+            tokenizer=_FakeTokenizer(),
+            model=_FakeModel([_logit(0.04)] * 7),
+            id2label={
+                0: "profanity_vulgarity",
+                1: "targeted_abuse_harassment",
+                2: "discriminatory_hate_speech",
+                3: "caste",
+                4: "communal_religious",
+                5: "regional_xenophobic",
+                6: "misogyny_gender",
+            },
+            device="cpu",
+            max_length=256,
+        )
+        multilingual_high = LoadedToxicityModel(
+            model_name="darelphilip/hinglish-toxicity-classifier",
+            tokenizer=_FakeTokenizer(),
+            model=_FakeModel([
+                _logit(0.62),
+                _logit(0.88),
+                _logit(0.05),
+                _logit(0.02),
+                _logit(0.02),
+                _logit(0.02),
+                _logit(0.04),
+            ]),
+            id2label=multilingual_low.id2label,
+            device="cpu",
+            max_length=256,
+        )
+
+        # 1. Hindi/Hinglish routes directly to the multilingual classifier
+        with patch(
+            "detection.inference.get_toxicity_model",
+            return_value=multilingual_high,
+        ) as routed_mock:
+            hinglish_pred = classify_text("tu bahut bada bewakoof hai")
+
+        self.assertEqual(routed_mock.call_count, 1)
+        called_cfg = routed_mock.call_args[0][0]
+        self.assertEqual(called_cfg.model_name, "darelphilip/hinglish-toxicity-classifier")
+        self.assertTrue(hinglish_pred.is_toxic)
+        self.assertEqual(hinglish_pred.model_name, "darelphilip/hinglish-toxicity-classifier")
+
+        # 2. Ambiguous non-targeted English profanity is calibrated to safe when uncorroborated
+        with patch(
+            "detection.inference.get_toxicity_model",
+            side_effect=[english_model, multilingual_low],
+        ):
+            idiom_pred = classify_text("This stupid bug kept me up all night!")
+
+        self.assertFalse(idiom_pred.is_toxic)
+        self.assertLess(idiom_pred.toxicity_score, 50.0)
+
+        # 3. English toxic input without strong sublabels remains toxic when corroborated
+        with patch(
+            "detection.inference.get_toxicity_model",
+            side_effect=[english_model, multilingual_high],
+        ):
+            corroborated_pred = classify_text("You are pathetic and disgusting!")
+
+        self.assertTrue(corroborated_pred.is_toxic)
+        self.assertGreater(corroborated_pred.toxicity_score, 90.0)
