@@ -1,6 +1,7 @@
 
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -10,7 +11,11 @@ load_dotenv(dotenv_path=ENV_PATH, override=True)
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-secret")
 DEBUG = os.getenv("DEBUG", "True").lower() == "true"
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -40,8 +45,12 @@ DATABASES = {
 }
 
 CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
 ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -75,11 +84,22 @@ JWT_SECRET = os.getenv("JWT_SECRET", SECRET_KEY)
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_MINUTES = 60
 
+if not DEBUG:
+    if SECRET_KEY == "development-only-secret" or len(SECRET_KEY.encode("utf-8")) < 32:
+        raise ImproperlyConfigured(
+            "Production startup blocked: set a strong DJANGO_SECRET_KEY (>= 32 bytes) when DEBUG=False."
+        )
+    if len(JWT_SECRET.encode("utf-8")) < 32:
+        raise ImproperlyConfigured(
+            "Production startup blocked: JWT_SECRET must be at least 32 bytes for HS256 when DEBUG=False."
+        )
+
 OTP_EXPIRY_MINUTES = 5
 OTP_MAX_ATTEMPTS = 5
 
-# Allow profile Base64 image JSON requests and 5MB OCR image uploads.
+# Allow profile Base64 image JSON requests and 5MB OCR image uploads cleanly in memory.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 OCR_MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
 
 # AI/ML Toxicity Classification Model
