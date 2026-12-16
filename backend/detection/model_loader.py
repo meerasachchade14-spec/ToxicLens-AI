@@ -281,6 +281,7 @@ def get_toxicity_model(
 
     with _MODEL_LOCK:
         if not force_reload and config_key in _MODEL_CACHE:
+            _LAST_LOAD_ERROR = None
             return _MODEL_CACHE[config_key]
 
         try:

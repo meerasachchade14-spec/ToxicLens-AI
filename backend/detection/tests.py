@@ -1613,6 +1613,17 @@ class MultilingualRoutingAndCalibrationTests(SimpleTestCase):
             [primary_cfg.model_name, multi_cfg.model_name],
         )
 
+        # Transient error for an unavailable config clears cleanly on healthy cache hit
+        with patch(
+            "detection.model_loader.load_toxicity_model",
+            side_effect=ModelLoadError("transient failure"),
+        ):
+            with self.assertRaises(ModelLoadError):
+                get_toxicity_model(ModelConfig(model_name="broken/model"))
+        self.assertIsNotNone(get_model_status()["lastError"])
+        get_toxicity_model(primary_cfg)
+        self.assertIsNone(get_model_status()["lastError"])
+
     def test_language_routing_and_english_uncertainty_calibration(self):
         english_model = LoadedToxicityModel(
             model_name="unitary/toxic-bert",
