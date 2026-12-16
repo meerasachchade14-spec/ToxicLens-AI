@@ -54,43 +54,72 @@ _LAST_LOAD_ERROR: Optional[str] = None
 
 def _env_or_setting_str(name: str, default: str) -> str:
     val = getattr(settings, name, None)
-    if isinstance(val, str) and val.strip():
-        return val.strip()
+    setting_clean = val.strip() if isinstance(val, str) else ""
+    if setting_clean and setting_clean != default:
+        return setting_clean
     env_val = os.getenv(name, "").strip()
-    return env_val or default
+    if env_val:
+        return env_val
+    return setting_clean or default
 
 
 def _env_or_setting_int(name: str, default: int) -> int:
     raw = getattr(settings, name, None)
-    if raw is None:
-        raw = os.getenv(name, "")
     try:
-        parsed = int(raw)
-        return parsed if parsed > 0 else default
+        setting_val = int(raw) if raw is not None else None
     except (TypeError, ValueError):
-        return default
+        setting_val = None
+    if setting_val is not None and setting_val > 0 and setting_val != default:
+        return setting_val
+    env_raw = os.getenv(name, "").strip()
+    if env_raw:
+        try:
+            env_val = int(env_raw)
+            if env_val > 0:
+                return env_val
+        except ValueError:
+            pass
+    if setting_val is not None and setting_val > 0:
+        return setting_val
+    return default
 
 
 def _env_or_setting_float(name: str, default: float) -> float:
     raw = getattr(settings, name, None)
-    if raw is None:
-        raw = os.getenv(name, "")
     try:
-        parsed = float(raw)
-        return parsed if 0.0 < parsed < 1.0 else default
+        setting_val = float(raw) if raw is not None else None
     except (TypeError, ValueError):
-        return default
+        setting_val = None
+    if (
+        setting_val is not None
+        and 0.0 < setting_val < 1.0
+        and setting_val != default
+    ):
+        return setting_val
+    env_raw = os.getenv(name, "").strip()
+    if env_raw:
+        try:
+            env_val = float(env_raw)
+            if 0.0 < env_val < 1.0:
+                return env_val
+        except ValueError:
+            pass
+    if setting_val is not None and 0.0 < setting_val < 1.0:
+        return setting_val
+    return default
 
 
 def _env_or_setting_bool(name: str, default: bool) -> bool:
     raw = getattr(settings, name, None)
-    if isinstance(raw, bool):
+    if isinstance(raw, bool) and raw != default:
         return raw
     env_val = os.getenv(name, "").strip().lower()
     if env_val in ("1", "true", "yes", "on"):
         return True
     if env_val in ("0", "false", "no", "off"):
         return False
+    if isinstance(raw, bool):
+        return raw
     return default
 
 
@@ -139,6 +168,17 @@ def get_multilingual_model_config() -> ModelConfig:
         DEFAULT_MULTILINGUAL_TOXICITY_MODEL_NAME,
     )
     return _build_model_config(model_name)
+
+
+def get_multilingual_fallback_model_config() -> Optional[ModelConfig]:
+    """Return an explicitly configured multilingual fallback ModelConfig, if any."""
+    fallback_name = _env_or_setting_str(
+        "TOXICLENS_MULTILINGUAL_FALLBACK_MODEL_NAME",
+        "",
+    )
+    if not fallback_name:
+        return None
+    return _build_model_config(fallback_name)
 
 
 def _normalize_id2label(raw_id2label: Any, num_labels: int) -> dict[int, str]:

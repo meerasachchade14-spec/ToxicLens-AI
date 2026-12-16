@@ -13,6 +13,7 @@ from .model_loader import (
     ModelConfig,
     ModelLoadError,
     get_default_model_config,
+    get_multilingual_fallback_model_config,
     get_multilingual_model_config,
     get_toxicity_model,
 )
@@ -402,6 +403,35 @@ def _calibrate_ambiguous_english_scores(
     return calibrated
 
 
+def _load_routed_model(
+    prepared: PreparedDetectionInput,
+    cfg: ModelConfig,
+    *,
+    is_explicit_override: bool,
+) -> tuple[LoadedToxicityModel, ModelConfig]:
+    """Load the routed model, returning a clear error (or explicit fallback) if multilingual fails."""
+    try:
+        return get_toxicity_model(cfg), cfg
+    except ModelLoadError as primary_err:
+        language = prepared.preprocessed.language
+        if not is_explicit_override and language in ("Hindi", "Hinglish"):
+            fallback_cfg = get_multilingual_fallback_model_config()
+            if fallback_cfg is not None and fallback_cfg.model_name != cfg.model_name:
+                try:
+                    return get_toxicity_model(fallback_cfg), fallback_cfg
+                except ModelLoadError as fallback_err:
+                    raise ModelLoadError(
+                        f"Multilingual toxicity model '{cfg.model_name}' failed to load "
+                        f"({primary_err}) and explicit fallback '{fallback_cfg.model_name}' "
+                        f"also failed ({fallback_err})."
+                    ) from fallback_err
+            raise ModelLoadError(
+                f"Multilingual toxicity model '{cfg.model_name}' is unavailable for "
+                f"{language} input: {primary_err}"
+            ) from primary_err
+        raise
+
+
 def classify_prepared_input(
     prepared: PreparedDetectionInput,
     *,
@@ -409,7 +439,11 @@ def classify_prepared_input(
 ) -> ToxicityPrediction:
     """Run the loaded ML toxicity classifier on a PreparedDetectionInput."""
     cfg, allow_english_calibration = _resolve_model_config(prepared, config)
-    loaded = get_toxicity_model(cfg)
+    loaded, cfg = _load_routed_model(
+        prepared,
+        cfg,
+        is_explicit_override=config is not None,
+    )
 
     model_text = prepared.model_input_text or prepared.original_text.strip()
     if not model_text:

@@ -27,6 +27,7 @@ export const HistoryPage: React.FC = () => {
     fetchDetectionHistory,
     deleteHistoryRecord,
     clearHistory,
+    downloadDetectionPdf,
     showToast,
   } = useApp();
 
@@ -43,6 +44,7 @@ export const HistoryPage: React.FC = () => {
 
   // Modal details state
   const [selectedScan, setSelectedScan] = useState<ScanRecord | null>(null);
+  const [isDownloadingReport, setIsDownloadingReport] = useState(false);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -158,6 +160,16 @@ export const HistoryPage: React.FC = () => {
   const handleCopyRewrite = (text: string) => {
     navigator.clipboard.writeText(text);
     showToast("Safe rewrite copied!", "success");
+  };
+
+  const handleDownloadScanReport = async () => {
+    if (!selectedScan || isDownloadingReport) return;
+    setIsDownloadingReport(true);
+    try {
+      await downloadDetectionPdf(selectedScan.id);
+    } finally {
+      setIsDownloadingReport(false);
+    }
   };
 
   const severityColors = {
@@ -520,13 +532,19 @@ export const HistoryPage: React.FC = () => {
                   Dismiss
                 </button>
                 <button
-                  onClick={() => {
-                    showToast("PDF report downloaded.", "success");
-                    setSelectedScan(null);
-                  }}
-                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer"
+                  onClick={() => void handleDownloadScanReport()}
+                  disabled={isDownloadingReport}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-nav font-bold text-white hover:opacity-90 shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <Download className="w-4 h-4" /> Download Report
+                  {isDownloadingReport ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" /> Downloading...
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" /> Download Report
+                    </>
+                  )}
                 </button>
               </div>
             </GlassCard>

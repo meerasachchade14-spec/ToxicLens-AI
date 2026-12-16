@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useApp } from "../context/AppContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
@@ -55,7 +55,9 @@ export const AuthPages: React.FC = () => {
     currentView === "admin-otp" ||
     currentView === "admin-reset-password";
 
-  useEffect(() => {
+  const [prevView, setPrevView] = useState(currentView);
+  if (currentView !== prevView) {
+    setPrevView(currentView);
     setAdminError("");
     setShowAdminPassword(false);
     if (currentView === "admin-login") {
@@ -68,7 +70,7 @@ export const AuthPages: React.FC = () => {
       setConfirmPassword("");
       setOtp("");
     }
-  }, [currentView]);
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

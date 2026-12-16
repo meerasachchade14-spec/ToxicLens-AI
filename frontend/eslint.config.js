@@ -18,5 +18,19 @@ export default defineConfig([
     languageOptions: {
       globals: globals.browser,
     },
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        {
+          allowConstantExport: true,
+          allowExportNames: [
+            'useApp',
+            'useTheme',
+            'AUTHORIZED_ADMIN_EMAIL',
+            'isAuthorizedAdminUser',
+          ],
+        },
+      ],
+    },
   },
 ])

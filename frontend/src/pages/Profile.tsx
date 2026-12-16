@@ -1,5 +1,5 @@
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { useApp } from "../context/AppContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import {
@@ -37,15 +37,15 @@ export const ProfilePage: React.FC = () => {
   const [avatar, setAvatar] = useState(user?.avatar || "");
   const [isSaving, setIsSaving] = useState(false);
 
-  useEffect(() => {
-    if (user) {
-      setName(user.name);
-      setEmail(user.email);
-      setPhone(user.phone || "");
-      setDateOfBirth(user.dateOfBirth || "");
-      setAvatar(user.avatar || "");
-    }
-  }, [user]);
+  const [prevUser, setPrevUser] = useState(user);
+  if (user && user !== prevUser) {
+    setPrevUser(user);
+    setName(user.name);
+    setEmail(user.email);
+    setPhone(user.phone || "");
+    setDateOfBirth(user.dateOfBirth || "");
+    setAvatar(user.avatar || "");
+  }
 
   if (!user) return null;
 

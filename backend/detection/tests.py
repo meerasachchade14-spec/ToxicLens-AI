@@ -1,3 +1,4 @@
+import os
 import copy
 from datetime import datetime, timedelta, timezone
 import io
@@ -30,6 +31,7 @@ from .model_loader import (
     ModelLoadError,
     clear_model_cache,
     get_model_status,
+    get_multilingual_fallback_model_config,
     get_multilingual_model_config,
     get_toxicity_model,
 )
@@ -1697,3 +1699,76 @@ class MultilingualRoutingAndCalibrationTests(SimpleTestCase):
 
         self.assertTrue(corroborated_pred.is_toxic)
         self.assertGreater(corroborated_pred.toxicity_score, 90.0)
+
+        # 4. English prediction degrades cleanly if optional secondary model fails to load
+        with patch(
+            "detection.inference.get_toxicity_model",
+            side_effect=[english_model, ModelLoadError("secondary missing")],
+        ):
+            english_fallback_safe = classify_text("What the hell is wrong here?")
+
+        self.assertTrue(english_fallback_safe.is_toxic)
+        self.assertEqual(english_fallback_safe.model_name, "unitary/toxic-bert")
+
+    def test_missing_multilingual_model_fails_explicitly_or_uses_configured_fallback(self):
+        with self.settings(
+            TOXICLENS_MULTILINGUAL_MODEL_NAME="missing/multilingual-model",
+            TOXICLENS_MULTILINGUAL_FALLBACK_MODEL_NAME="",
+        ):
+            with patch(
+                "detection.inference.get_toxicity_model",
+                side_effect=ModelLoadError("offline cache miss"),
+            ) as loader_mock:
+                with self.assertRaises(ModelLoadError) as ctx:
+                    classify_text("तुम बहुत बेवकूफ हो।")
+
+        self.assertIn("missing/multilingual-model", str(ctx.exception))
+        self.assertEqual(loader_mock.call_count, 1)
+
+        explicit_fallback_model = LoadedToxicityModel(
+            model_name="custom/multilingual-fallback",
+            tokenizer=_FakeTokenizer(),
+            model=_FakeModel([_logit(0.89)] + [_logit(0.05)] * 6),
+            id2label={
+                0: "profanity_vulgarity",
+                1: "targeted_abuse_harassment",
+                2: "discriminatory_hate_speech",
+                3: "caste",
+                4: "communal_religious",
+                5: "regional_xenophobic",
+                6: "misogyny_gender",
+            },
+            device="cpu",
+            max_length=256,
+        )
+
+        with self.settings(
+            TOXICLENS_MULTILINGUAL_MODEL_NAME="missing/primary-multi",
+            TOXICLENS_MULTILINGUAL_FALLBACK_MODEL_NAME="custom/multilingual-fallback",
+        ):
+            with patch(
+                "detection.inference.get_toxicity_model",
+                side_effect=[ModelLoadError("primary offline"), explicit_fallback_model],
+            ) as loader_mock:
+                pred = classify_text("tu bahut bada bewakoof hai")
+
+        self.assertEqual(loader_mock.call_count, 2)
+        self.assertEqual(pred.model_name, "custom/multilingual-fallback")
+        self.assertTrue(pred.is_toxic)
+
+    def test_environment_and_settings_config_overrides(self):
+        with patch.dict(
+            os.environ,
+            {
+                "TOXICLENS_MULTILINGUAL_MODEL_NAME": "env/custom-multi",
+                "TOXICLENS_MULTILINGUAL_FALLBACK_MODEL_NAME": "env/fallback-multi",
+                "TOXICLENS_LOCAL_FILES_ONLY": "True",
+            },
+        ):
+            cfg = get_multilingual_model_config()
+            fb_cfg = get_multilingual_fallback_model_config()
+
+        self.assertEqual(cfg.model_name, "env/custom-multi")
+        self.assertTrue(cfg.local_files_only)
+        self.assertIsNotNone(fb_cfg)
+        self.assertEqual(fb_cfg.model_name, "env/fallback-multi")
