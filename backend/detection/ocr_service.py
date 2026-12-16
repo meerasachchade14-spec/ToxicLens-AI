@@ -97,7 +97,7 @@ def get_ocr_engine(*, force_reload: bool = False) -> Any:
             _LAST_OCR_ERROR = None
             return _OCR_ENGINE
         except Exception as exc:
-            _LAST_OCR_ERROR = str(exc)
+            _LAST_OCR_ERROR = "OCR engine failed to initialize."
             raise OcrEngineError(
                 f"Unable to initialize OCR engine: {exc}"
             ) from exc

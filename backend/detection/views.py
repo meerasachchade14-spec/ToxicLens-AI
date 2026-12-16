@@ -1,5 +1,9 @@
+import logging
+
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
+
+logger = logging.getLogger(__name__)
 
 from authentication.views import (
     get_authenticated_user,
@@ -113,9 +117,19 @@ def analyze_view(request):
     except ValueError as exc:
         return response(str(exc), 400)
     except ModelLoadError as exc:
-        return response(str(exc), 503)
+        logger.warning("Text analysis model unavailable: %s", exc)
+        if "multilingual" in str(exc).lower():
+            return response(
+                "Multilingual toxicity model is unavailable for the detected language.",
+                503,
+            )
+        return response("Toxicity classification model is currently unavailable.", 503)
     except InferenceError as exc:
-        return response(str(exc), 500)
+        logger.exception("Text classification inference failed: %s", exc)
+        return response(
+            "Text classification failed due to an internal inference error.",
+            500,
+        )
 
     saved_record = save_analysis_record(user=user, prediction=prediction)
     return response(
@@ -146,10 +160,19 @@ def ocr_extract_view(request):
         )
 
     if getattr(uploaded_file, "size", 0) > MAX_OCR_IMAGE_BYTES:
+        uploaded_file.close()
         max_mb = MAX_OCR_IMAGE_BYTES // (1024 * 1024)
         return response(f"Image size must be less than {max_mb}MB.", 413)
 
-    image_bytes = uploaded_file.read()
+    try:
+        image_bytes = uploaded_file.read(MAX_OCR_IMAGE_BYTES + 1)
+    finally:
+        uploaded_file.close()
+
+    if len(image_bytes) > MAX_OCR_IMAGE_BYTES:
+        max_mb = MAX_OCR_IMAGE_BYTES // (1024 * 1024)
+        return response(f"Image size must be less than {max_mb}MB.", 413)
+
     requested_language = request.POST.get("language")
 
     try:
@@ -166,11 +189,22 @@ def ocr_extract_view(request):
     except OcrValidationError as exc:
         return response(str(exc), 400)
     except OcrEngineError as exc:
-        return response(str(exc), 503)
+        logger.warning("OCR service unavailable: %s", exc)
+        return response("OCR extraction service is temporarily unavailable.", 503)
     except ModelLoadError as exc:
-        return response(str(exc), 503)
+        logger.warning("OCR toxicity model unavailable: %s", exc)
+        if "multilingual" in str(exc).lower():
+            return response(
+                "Multilingual toxicity model is unavailable for the detected language.",
+                503,
+            )
+        return response("Toxicity classification model is currently unavailable.", 503)
     except InferenceError as exc:
-        return response(str(exc), 500)
+        logger.exception("OCR classification inference failed: %s", exc)
+        return response(
+            "OCR text classification failed due to an internal inference error.",
+            500,
+        )
 
     saved_record = None
     if ocr_result.prediction is not None:

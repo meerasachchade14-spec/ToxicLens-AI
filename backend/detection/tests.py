@@ -574,7 +574,7 @@ class AnalyzeApiTests(SimpleTestCase):
         ):
             with patch(
                 "detection.views.classify_text",
-                side_effect=ModelLoadError("Model weights unavailable"),
+                side_effect=ModelLoadError("OSError: C:\\secrets\\model_cache failed"),
             ):
                 resp_503 = self.client.post(
                     "/api/detection/analyze/",
@@ -583,10 +583,11 @@ class AnalyzeApiTests(SimpleTestCase):
                     HTTP_AUTHORIZATION=f"Bearer {self.token}",
                 )
             self.assertEqual(resp_503.status_code, 503)
+            self.assertNotIn("C:\\secrets", resp_503.json()["message"])
 
             with patch(
                 "detection.views.classify_text",
-                side_effect=InferenceError("Runtime inference error"),
+                side_effect=InferenceError("RuntimeError at torch/nn/functional.py line 99"),
             ):
                 resp_500 = self.client.post(
                     "/api/detection/analyze/",
@@ -595,6 +596,7 @@ class AnalyzeApiTests(SimpleTestCase):
                     HTTP_AUTHORIZATION=f"Bearer {self.token}",
                 )
             self.assertEqual(resp_500.status_code, 500)
+            self.assertNotIn("functional.py", resp_500.json()["message"])
 
     def test_analyze_returns_prediction_payload(self):
         fake_tokenizer = _FakeTokenizer()
@@ -1772,3 +1774,43 @@ class MultilingualRoutingAndCalibrationTests(SimpleTestCase):
         self.assertTrue(cfg.local_files_only)
         self.assertIsNotNone(fb_cfg)
         self.assertEqual(fb_cfg.model_name, "env/fallback-multi")
+
+    def test_document_upload_rejected_and_error_responses_sanitized(self):
+        user_doc = {
+            "_id": ObjectId(),
+            "name": "UploadTester",
+            "email": "uploadtester@example.com",
+            "password_hash": hash_password("TestPass123!"),
+            "role": "user",
+            "verified": True,
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        }
+        fake_users = _InMemoryUsersCollection([user_doc])
+        token = create_jwt(user_doc)
+        client = Client()
+
+        with patch("authentication.views.get_users", return_value=fake_users):
+            pdf_upload = SimpleUploadedFile(
+                "sample.pdf",
+                b"%PDF-1.4\nfake",
+                content_type="application/pdf",
+            )
+            pdf_resp = client.post(
+                "/api/detection/ocr/",
+                {"image": pdf_upload},
+                HTTP_AUTHORIZATION=f"Bearer {token}",
+            )
+            self.assertEqual(pdf_resp.status_code, 400)
+
+            docx_upload = SimpleUploadedFile(
+                "sample.docx",
+                b"PK\x03\x04fake",
+                content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+            docx_resp = client.post(
+                "/api/detection/ocr/",
+                {"image": docx_upload},
+                HTTP_AUTHORIZATION=f"Bearer {token}",
+            )
+            self.assertEqual(docx_resp.status_code, 400)

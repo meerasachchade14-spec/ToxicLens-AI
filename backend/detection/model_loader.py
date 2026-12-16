@@ -285,8 +285,8 @@ def get_toxicity_model(
 
         try:
             loaded = load_toxicity_model(cfg)
-        except ModelLoadError as exc:
-            _LAST_LOAD_ERROR = str(exc)
+        except ModelLoadError:
+            _LAST_LOAD_ERROR = "Configured toxicity model failed to load."
             raise
 
         _MODEL_CACHE[config_key] = loaded

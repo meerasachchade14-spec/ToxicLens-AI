@@ -1,5 +1,8 @@
-DJANGO_SECRET_KEY=replace_with_a_random_secret
+# Production should set DEBUG=False and strong random secrets (>= 32 bytes for HS256 JWT)
+DJANGO_SECRET_KEY=replace_with_a_64_char_random_secret_for_production_startup
 DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
+CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 
 MONGO_URI=mongodb://localhost:27017
 MONGO_DATABASE=toxiclens_ai
@@ -10,4 +13,11 @@ EMAIL_HOST_USER=your_admin_email@gmail.com
 EMAIL_HOST_PASSWORD=your_16_digit_gmail_app_password
 DEFAULT_FROM_EMAIL=ToxicLens AI <your_admin_email@gmail.com>
 
-JWT_SECRET=replace_with_a_long_random_secret
+# Must be at least 32 characters for HS256 when DEBUG=False
+JWT_SECRET=replace_with_a_long_random_secret_at_least_32_characters
+
+# Optional ML model configuration
+TOXICLENS_MODEL_NAME=unitary/toxic-bert
+TOXICLENS_MULTILINGUAL_MODEL_NAME=darelphilip/hinglish-toxicity-classifier
+TOXICLENS_MULTILINGUAL_FALLBACK_MODEL_NAME=
+TOXICLENS_LOCAL_FILES_ONLY=False
