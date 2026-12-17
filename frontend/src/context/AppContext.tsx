@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useState, useEffect, useRef } from "react";
+import React, { createContext, useCallback, useContext, useState, useEffect, useRef } from "react";
 
 export type ViewType =
   | "landing"
@@ -1053,7 +1053,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAdminLogs((prev) => [newLog, ...prev]);
   };
 
-  const fetchDetectionHistory = async (
+  const fetchDetectionHistory = useCallback(async (
     params: {
       page?: number;
       pageSize?: number;
@@ -1142,7 +1142,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       return null;
     }
-  };
+  }, [authToken]);
 
   const deleteHistoryRecord = async (id: string): Promise<boolean> => {
     if (!authToken) {

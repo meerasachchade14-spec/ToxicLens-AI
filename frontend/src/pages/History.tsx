@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   useApp,
   type HistoryPagination,
@@ -49,16 +49,33 @@ export const HistoryPage: React.FC = () => {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
+  const fetchHistoryRef = useRef(fetchDetectionHistory);
+  useEffect(() => {
+    fetchHistoryRef.current = fetchDetectionHistory;
+  }, [fetchDetectionHistory]);
+
+  const requestSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const loadHistory = useCallback(async () => {
+    const requestId = ++requestSeqRef.current;
+
     if (!authToken) {
       setRecords([]);
       setPagination(EMPTY_PAGINATION);
+      setIsLoading(false);
       return;
     }
 
     setIsLoading(true);
     try {
-      const data = await fetchDetectionHistory({
+      const data = await fetchHistoryRef.current({
         page: currentPage,
         pageSize: ITEMS_PER_PAGE,
         search: searchTerm,
@@ -67,15 +84,22 @@ export const HistoryPage: React.FC = () => {
         language: filterLanguage,
       });
 
+      if (!isMountedRef.current || requestId !== requestSeqRef.current) {
+        return;
+      }
+
       if (data) {
         setRecords(data.records);
         setPagination(data.pagination);
-        if (data.pagination.page !== currentPage) {
-          setCurrentPage(data.pagination.page);
+        const normalizedPage = Math.max(1, data.pagination.page || 1);
+        if (normalizedPage !== currentPage) {
+          setCurrentPage(normalizedPage);
         }
       }
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current && requestId === requestSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [
     authToken,
@@ -84,7 +108,6 @@ export const HistoryPage: React.FC = () => {
     filterSeverity,
     filterCategory,
     filterLanguage,
-    fetchDetectionHistory,
   ]);
 
   useEffect(() => {
