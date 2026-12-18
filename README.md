@@ -1,7 +1,7 @@
 # 🛡️ ToxicLens AI
 ### AI-Based Cyberbullying & Multilingual Toxicity Detection Platform
 
-ToxicLens AI is a full-stack platform designed to detect cyberbullying and toxic content in English, Hindi, and Romanized Hinglish using NLP, Machine Learning, and OCR.
+ToxicLens AI is an AI-powered full-stack platform designed to identify cyberbullying and toxic content across English, Hindi, and Romanized Hinglish. It combines Natural Language Processing (NLP), Machine Learning, and Optical Character Recognition (OCR) to analyze text and screenshot-based content, classify different forms of toxicity, and provide severity-based insights. The platform also includes detection history, reports, analytics, and an admin portal to support a more comprehensive content analysis experience.
 
 ## 🚀 Features
 
@@ -35,13 +35,13 @@ ToxicLens AI is a full-stack platform designed to detect cyberbullying and toxic
 
 ## ⚙️ AI/ML Workflow
 
-- Step-1. User submits text or uploads a screenshot.
-- Step-2. OCR extracts text from the uploaded image, if applicable.
-- Step-3. NLP preprocessing prepares the extracted or entered text.
-- Step-4. Language detection routes the input to the appropriate model.
-- Step-5. The selected model performs toxicity classification.
-- Step-6. Results are mapped into categories, confidence scores, and severity levels.
-- Step-7. Analysis results are saved and displayed in the user's history and reports.
+- **Step 1:** User submits text or uploads a screenshot.
+- **Step 2:** OCR extracts text from the uploaded image, if applicable.
+- **Step 3:** NLP preprocessing prepares the extracted or entered text.
+- **Step 4:** Language detection routes the input to the appropriate model.
+- **Step 5:** The selected model performs toxicity classification.
+- **Step 6:** Results are mapped into categories, confidence scores, and severity levels.
+- **Step 7:** Analysis results are saved and displayed in the user's history and reports.
 
 ## 🏗️ System Architecture
 
@@ -177,5 +177,10 @@ http://localhost:5173
 
 **Meera Sachchade**
 
-Personal Project | AI/ML & Full-Stack Development
+Final-Year Computer Engineering Student | AI/ML & Full-Stack Development Enthusiast
+
+This project was developed as a personal initiative driven by my interest in Artificial Intelligence, Machine Learning, Natural Language Processing, and Full-Stack Development. I wanted to explore how these technologies could be combined to address a real-world problem like cyberbullying and multilingual online toxicity.
+
+Building ToxicLens AI gave me practical experience in integrating pretrained NLP models, developing a multilingual detection pipeline, implementing OCR-based analysis, and building a complete full-stack application.
+
 ⭐ If you find this project interesting, consider giving the repository a star!
