@@ -183,4 +183,6 @@ This project was developed as a personal initiative driven by my interest in Art
 
 Building ToxicLens AI gave me practical experience in integrating pretrained NLP models, developing a multilingual detection pipeline, implementing OCR-based analysis, and building a complete full-stack application.
 
+For project-related queries, please create an issue in the repository.
+
 ⭐ If you find this project interesting, consider giving the repository a star!
