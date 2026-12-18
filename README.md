@@ -35,13 +35,13 @@ ToxicLens AI is a full-stack platform designed to detect cyberbullying and toxic
 
 ## ⚙️ AI/ML Workflow
 
-1. User submits text or uploads a screenshot.
-2. OCR extracts text from the uploaded image, if applicable.
-3. NLP preprocessing prepares the extracted or entered text.
-4. Language detection routes the input to the appropriate model.
-5. The selected model performs toxicity classification.
-6. Results are mapped into categories, confidence scores, and severity levels.
-7. Analysis results are saved and displayed in the user's history and reports.
+- Step-1. User submits text or uploads a screenshot.
+- Step-2. OCR extracts text from the uploaded image, if applicable.
+- Step-3. NLP preprocessing prepares the extracted or entered text.
+- Step-4. Language detection routes the input to the appropriate model.
+- Step-5. The selected model performs toxicity classification.
+- Step-6. Results are mapped into categories, confidence scores, and severity levels.
+- Step-7. Analysis results are saved and displayed in the user's history and reports.
 
 ## 🏗️ System Architecture
 
@@ -178,5 +178,4 @@ http://localhost:5173
 **Meera Sachchade**
 
 Personal Project | AI/ML & Full-Stack Development
-
-[GitHub Repository](https://github.com/meerasachchade14-spec/ToxicLens-AI)
+⭐ If you find this project interesting, consider giving the repository a star!
